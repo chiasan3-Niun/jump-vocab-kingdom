@@ -145,6 +145,12 @@ nav.bottom button.on{background:#ffeef5;color:var(--pink-d)}
 #toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%) translateY(20px);z-index:90;background:var(--ink);
  color:#fff;font-weight:800;border-radius:999px;padding:12px 20px;opacity:0;pointer-events:none;transition:.3s;max-width:92vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#savewarn{position:fixed;left:10px;right:10px;top:10px;z-index:120;background:#fff3cd;color:#664d03;
+ border:2px solid #ffda6a;border-radius:16px;padding:12px 14px;font-weight:800;line-height:1.55;
+ box-shadow:var(--shadow);display:none;max-width:640px;margin:0 auto}
+#savewarn.show{display:block}
+#savewarn button{margin-top:8px;margin-right:8px}
+.save-status{text-align:center;color:var(--ink2);font-size:13px;font-weight:700;margin:2px 0 10px}
 canvas#jumpcv{width:100%;border-radius:26px;border:3px solid #f6cfdd;box-shadow:var(--shadow);touch-action:none;
  user-select:none;-webkit-user-select:none;display:block;background:linear-gradient(180deg,#cdefff,#fff3e2)}
 .powerbar{height:20px;background:#f7e8ef;border-radius:999px;overflow:hidden;margin:10px 0}
@@ -757,6 +763,11 @@ body[data-view="house"] nav.bottom button .ni{display:inline;font-size:16px;marg
 <nav class="bottom" id="bottomnav"></nav>
 <div id="modal-root"></div>
 <div id="toast" role="status"></div>
+<div id="savewarn" role="alert">
+ <div>⚠️ 這個瀏覽器不讓我存檔，請用 Safari 開啟並加入主畫面，進度才留得住。</div>
+ <button class="btn primary" onclick="generateMoveCode()">生成搬家碼備份</button>
+ <button class="btn" onclick="document.getElementById('savewarn').classList.remove('show')">知道了</button>
+</div>
 <script>
 "use strict";
 /* ============ embedded Luan Bunun complete word list (ILRDF 2022) ============ */
@@ -897,9 +908,115 @@ function freshState(){
  };
 }
 let S;
-try{const raw=localStorage.getItem(LS_KEY);S=raw?JSON.parse(raw):freshState();if(!S||!S.banks)S=freshState();}
-catch(e){S=freshState()}
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S))}catch(e){}}
+/* ---- durable save: localStorage (main + backup) mirrored to IndexedDB ---- */
+const LS_BACKUP_KEY=LS_KEY+"-backup";
+let SAVE_FAILED=false,BOOT_SAVED_AT=0,RESTORED_FROM_BACKUP=false;
+let _lastSavedContent="",_idbCheckDone=false,_idbCheckPromise=null;
+function _parseState(raw){
+ if(!raw)return null;
+ try{const d=typeof raw==="string"?JSON.parse(raw):raw;
+   return (d&&Array.isArray(d.banks))?d:null;}catch(e){return null}
+}
+function _readLS(key){try{return localStorage.getItem(key)}catch(e){return null}}
+(function loadState(){
+ const main=_parseState(_readLS(LS_KEY));
+ const backup=_parseState(_readLS(LS_BACKUP_KEY));
+ if(main&&backup&&(backup.savedAt||0)>(main.savedAt||0)){S=backup;RESTORED_FROM_BACKUP=true}
+ else if(main)S=main;
+ else if(backup){S=backup;RESTORED_FROM_BACKUP=true}
+ else S=freshState();
+ BOOT_SAVED_AT=S.savedAt||0;
+})();
+function _fmtSaveTime(ts){
+ if(!ts)return"尚未存檔";
+ const d=new Date(ts);
+ return "已自動存檔 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+}
+function updateSaveUI(){
+ document.querySelectorAll(".save-status").forEach(el=>{el.textContent="💾 "+_fmtSaveTime(S&&S.savedAt)});
+ const warn=document.getElementById("savewarn");
+ if(warn)warn.classList.toggle("show",SAVE_FAILED);
+}
+function _idbOpen(){
+ return new Promise((resolve,reject)=>{
+  if(typeof indexedDB==="undefined")return reject(new Error("no-idb"));
+  const req=indexedDB.open("tiao-tiao-wang-guo",1);
+  req.onupgradeneeded=()=>{req.result.createObjectStore("kv")};
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+}
+function _idbGet(){
+ return _idbOpen().then(db=>new Promise((resolve,reject)=>{
+  const tx=db.transaction("kv","readonly");
+  const req=tx.objectStore("kv").get("state");
+  req.onsuccess=()=>resolve(req.result||null);
+  req.onerror=()=>reject(req.error);
+  tx.oncomplete=()=>db.close();
+ }));
+}
+function _idbPut(json,savedAt){
+ return _idbOpen().then(db=>new Promise((resolve,reject)=>{
+  const tx=db.transaction("kv","readwrite");
+  tx.objectStore("kv").put({savedAt:savedAt,json:json},"state");
+  tx.oncomplete=()=>{db.close();resolve()};
+  tx.onerror=()=>reject(tx.error);
+ }));
+}
+function save(){
+ S.savedAt=Date.now();
+ let json;
+ try{json=JSON.stringify(S)}catch(e){return}
+ _lastSavedContent=JSON.stringify(Object.assign({},S,{savedAt:0}));
+ let lsOk=true;
+ try{localStorage.setItem(LS_BACKUP_KEY,json);localStorage.setItem(LS_KEY,json)}
+ catch(e){lsOk=false}
+ if(!lsOk){SAVE_FAILED=true;updateSaveUI()}
+ else if(SAVE_FAILED){SAVE_FAILED=false;updateSaveUI()}
+ else updateSaveUI();
+ /* mirror to IndexedDB, but never overwrite a not-yet-checked newer copy */
+ const put=()=>_idbPut(json,S.savedAt).catch(()=>{if(!lsOk){SAVE_FAILED=true;updateSaveUI()}});
+ if(_idbCheckPromise&&!_idbCheckDone)_idbCheckPromise.then(put,put);
+ else put();
+}
+function _contentJSON(){try{return JSON.stringify(Object.assign({},S,{savedAt:0}))}catch(e){return""}}
+function flushSave(){if(_contentJSON()!==_lastSavedContent||SAVE_FAILED)save()}
+/* probe: private mode / blocked storage should warn immediately, not silently */
+(function probeStorage(){
+ try{localStorage.setItem(LS_KEY+"-probe","1");localStorage.removeItem(LS_KEY+"-probe")}
+ catch(e){SAVE_FAILED=true}
+})();
+/* on load: if IndexedDB holds a newer save than what localStorage gave us, restore it */
+_idbCheckPromise=_idbGet().then(rec=>{
+ _idbCheckDone=true;
+ const data=rec?_parseState(rec.json):null;
+ const recAt=data?(data.savedAt||rec.savedAt||0):0;
+ if(data&&recAt>BOOT_SAVED_AT&&(S.savedAt||0)<=BOOT_SAVED_AT){
+   S=data;migrateState();
+   if(typeof checkDaily==="function")checkDaily();
+   if(typeof applyIcon==="function")applyIcon();
+   if(typeof mascotImage==="function")mascotImage(S.mascotId);
+   if(typeof render==="function")render();
+   save();
+   toast("已找回上次進度 💾");
+ }else{
+   /* mirror current (possibly migrated) state into both stores */
+   save();
+   if(RESTORED_FROM_BACKUP)toast("已找回上次進度 💾");
+ }
+ updateSaveUI();
+}).catch(()=>{_idbCheckDone=true;save();updateSaveUI()});
+/* ask the browser to keep our storage (best effort, iOS may ignore) */
+function requestPersistentStorage(){
+ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+}
+requestPersistentStorage();
+document.addEventListener("pointerdown",requestPersistentStorage,{once:true});
+/* autosave: every 5s if anything changed, and flush when leaving/hiding */
+setInterval(()=>{if(document.visibilityState==="visible")flushSave()},5000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushSave()});
+window.addEventListener("pagehide",flushSave);
+window.addEventListener("beforeunload",flushSave);
 function clampEnergy(v){v=Math.round(Number(v));return isFinite(v)?Math.max(0,Math.min(100,v)):20}
 function migrateState(){
  if(S.energy==null)S.energy=20;else S.energy=clampEnergy(S.energy);
@@ -935,7 +1052,7 @@ function migrateState(){
  }
 }
 migrateState();
-function checkDaily(){const t=todayStr();if(!S.stats.daily||S.stats.daily.date!==t){S.stats.daily={date:t,earned:0,jumpEarned:0,answered:0,newLearned:0,reviewed:0};save()}}
+function checkDaily(){const t=todayStr();if(!S.stats.daily||S.stats.daily.date!==t){S.stats.daily={date:t,earned:0,jumpEarned:0,answered:0,newLearned:0,reviewed:0};if(_idbCheckDone)save()}}
 const bank=()=>S.banks.find(b=>b.id===S.currentBankId)||S.banks[0];
 const bankById=id=>S.banks.find(b=>b.id===id);
 const histKey=(bankId,term)=>bankId+"|"+normTerm(term);
@@ -1601,6 +1718,7 @@ function renderHome(){
   <span class="tagpill">♥ 背自己的單字，蓋自己的王國 ♥</span>
   <div style="margin-top:6px;font-size:13px;color:#8a6d7b">使用人次 <img src="https://api.visitorbadge.io/api/visitors?path=jump-vocab-kingdom&label=&labelColor=%23f7c8d8&countColor=%23e56b9a&style=flat" alt="使用人次" style="height:18px;vertical-align:middle"></div>
   <p class="bestline">跳一跳最高分：${S.stats.bestJump}</p>
+  <p class="save-status">💾 ${_fmtSaveTime(S.savedAt)}</p>
   <button class="energy-home" onclick="startStudy()" aria-label="能量 ${S.energy}，點我答題集能量">
     <span>⚡ 能量 ${S.energy}/100</span>
     <span class="energy-track"><span class="energy-fill ${S.energy<=5?"low":""}" style="display:block;width:${S.energy}%"></span></span>
@@ -1640,7 +1758,7 @@ function renderHome(){
       ・到期複習 ${due} 字・弱字 ${weak} 字。王國、金幣與房子共用，每日上限全域計算。</p>
     ${b.builtin==="luan"?`<p class="src">資料來源：財團法人原住民族語言研究發展基金會《2022學習詞表-21巒群布農語》</p>`:""}
   </div>
-  <p class="muted" style="text-align:center">進度保存在這台裝置的瀏覽器裡，換手機前記得用「存檔搬家」。</p>`;
+  <p class="muted" style="text-align:center">進度自動存在這台手機的這個瀏覽器裡。固定用 Safari 開、加入主畫面，紀錄最穩；換瀏覽器紀錄不互通，重要進度記得用「存檔搬家」備份。</p>`;
 }
 function selectBank(id){S.currentBankId=id;S.ui.wordLimit=50;save();render()}
 /* ============ words view ============ */
@@ -3885,6 +4003,12 @@ function renderTransfer(){
  $("#view").innerHTML=`
  <button class="backpill" onclick="go('home')">‹ 返回</button>
  <h1 class="pagetitle">存檔搬家</h1>
+ <p class="save-status">💾 ${_fmtSaveTime(S.savedAt)}</p>
+ <div class="card">
+   <p style="margin:0;line-height:1.7">紀錄存在<b>這台手機的這個瀏覽器</b>裡，會自動存檔。
+   換瀏覽器（例如從 Muse 裡面點開 vs Safari）紀錄<b>不互通</b>，看起來就像進度不見。
+   建議固定用 <b>Safari</b> 開、<b>加入主畫面</b>；重要進度用下面的搬家碼備份一份。</p>
+ </div>
  <div class="card transfercard">
    <div class="tava">${mascotSVG(S.mascotId)}</div>
    <div>
@@ -4042,7 +4166,7 @@ function confirmModal(title,body,cb,okLabel){
 }
 function doConfirm(){const cb=confirmCb;confirmCb=null;closeSheet();if(cb)cb()}
 /* ============ init ============ */
-checkDaily();save();applyIcon();mascotImage(S.mascotId);render();
+checkDaily();applyIcon();mascotImage(S.mascotId);render();updateSaveUI();
 document.addEventListener("pointerdown",()=>{audioInit();bgmSync()},{once:false});
 document.addEventListener("click",e=>{
  const btn=e.target.closest&&e.target.closest("button");
