@@ -957,6 +957,15 @@ img.herochar{height:auto}
 </div>
 <script>
 "use strict";
+/* ============ Supabase online config (全服排行榜＋自願分享單字庫) ============
+   Fill these two after creating the free Supabase project (see
+   workspace/jump-vocab-kingdom/全服排行榜設定說明.md).
+   Empty = online features stay off with a setup-pending message, no fake data.
+   The anon key is a public client key; safety comes from RLS policies.
+   NEVER put the service_role key here. */
+let SUPABASE_URL="";
+let SUPABASE_ANON_KEY="";
+const LB_SCORE_CAP=100000, LB_MASTERED_CAP=100000;
 /* ============ embedded Luan Bunun complete word list (ILRDF 2022) ============ */
 const LUAN_CATS=["01數字計量", "02代名詞、指示詞", "03疑問詞", "04親屬稱謂", "05人物、身分", "06身體部位", "07動物(含昆蟲)", "08植物", "09物品(不含食品)", "10山川地理", "11自然景觀", "12建築", "13時間", "14空間", "15農耕", "16狩獵", "17宗教", "18織布服飾", "19傳統文化與習俗", "20交通", "21食物(非植物)", "22顏色", "23聲音", "24抽象名詞", "25行動", "26肢體動作", "27飲食", "28認知感官", "29情緒思維", "30生活作息", "31生老病死傷", "32特徵", "33助動詞", "34其他", "35否定詞", "36助詞或其他"];
 const LUAN_LEVELS=["初級", "中級", "中高級", "高級"];
@@ -1079,7 +1088,7 @@ const LS_KEY="tiao-tiao-wang-guo-v1";
 function freshState(){
  return {
   v:1, coins:120, energy:20, kingdomName:"我的跳跳王國", currentBankId:"luan",
-  mascotId:"bunny", iconMascotId:"bunny", nickname:"", jumpRecords:[],
+  mascotId:"bunny", iconMascotId:"bunny", nickname:"", jumpRecords:[], playerId:"", shareSecrets:{},
   audio:{muted:false,sfxVol:.8,musicVol:.5,track:"musicbox",ownedTracks:["musicbox"],jumpBgm:true},
   banks:[
    {id:"luan",name:"巒群布農語",type:"indigenous",sublabel:"巒群布農語（Takbanuaz）",builtin:"luan",capacity:null,cleared:false,words:[]},
@@ -1192,6 +1201,8 @@ function _mergeStates(a,b){
  if(a.audio||b.audio)out.audio=Object.assign({},other.audio,base.audio,
    {ownedTracks:[...new Set([...((a.audio||{}).ownedTracks||[]),...((b.audio||{}).ownedTracks||[])])]});
  out.wishlist=[...new Set([...(a.wishlist||[]),...(b.wishlist||[])])];
+ out.playerId=base.playerId||other.playerId||"";
+ out.shareSecrets=Object.assign({},other.shareSecrets||{},base.shareSecrets||{});
  return out;
 }
 function _collectLSCandidates(){
@@ -1322,6 +1333,14 @@ function migrateState(){
  if(!S.mascotId)S.mascotId="bunny";
  if(!S.iconMascotId)S.iconMascotId=S.mascotId;
  if(!S.nickname)S.nickname="玩家"+(1000+Math.floor(Math.random()*9000));
+ if(!S.playerId||typeof S.playerId!=="string"||S.playerId.length<8)
+   S.playerId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID()
+     :"p-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,14);
+ if(!S.shareSecrets||typeof S.shareSecrets!=="object")S.shareSecrets={};
+ for(const bk of S.banks){
+   if(!bk.share||typeof bk.share!=="object")bk.share={enabled:false,sharedId:null};
+   if(bk.share.enabled==null)bk.share.enabled=false; /* sharing is opt-in, default OFF */
+ }
  if(!Array.isArray(S.jumpRecords))S.jumpRecords=[];
  if(!S.audio)S.audio={muted:false,sfxVol:.8,musicVol:.5,track:"musicbox",ownedTracks:["musicbox"],jumpBgm:true};
  if(!Array.isArray(S.audio.ownedTracks)||!S.audio.ownedTracks.includes("musicbox"))
@@ -2196,6 +2215,7 @@ function renderWords(){
      ${b.capacity?`<button class="btn sky" onclick="buyCapacity()">擴充容量 +200 字（${CAPACITY_PRICE} 金幣）</button>`:""}
    </div>
  </div>
+ ${bankShareCardHTML(b)}
  <div class="card">
    <div class="row"><h2 style="margin:0">${esc(b.name)}${b.sublabel?"・"+esc(b.sublabel):""}</h2><span class="sp"></span>
    ${b.builtin==="luan"?`<span class="badge gold">完整詞表 ${all.length} / 不受容量限制</span>`
@@ -2492,10 +2512,13 @@ function speakWord(term,type){
    speechSynthesis.cancel();speechSynthesis.speak(u);
  }catch(e){toast("這台裝置沒有可用的發音")}
 }
-function dealQuestions(b,count){
- /* system-dealt mix: weak + due + new first, respecting level/category filter */
- let pool=filteredWords(b).filter(w=>w.meaning);
- if(pool.length<1)pool=bankWords(b).filter(w=>w.meaning);
+function dealQuestions(b,count,exclude){
+ /* system-dealt mix: weak + due + new first, respecting level/category filter.
+    exclude = session dealt word keys; never deal them again until pool exhausted. */
+ const notDealt=w=>!exclude||!exclude.has(w.key);
+ const filtered=filteredWords(b).filter(w=>w.meaning);
+ let pool=filtered.filter(notDealt);
+ if(filtered.length<1)pool=bankWords(b).filter(w=>w.meaning&&notDealt(w));
  const t=todayStr();
  const weak=shuffle(pool.filter(w=>w.p.weak));
  const due=shuffle(pool.filter(w=>!w.p.weak&&w.p.nextReview&&w.p.nextReview<=t&&w.p.status!=="mastered"));
@@ -2656,7 +2679,7 @@ function settleAnswer(ok,cur,dontKnow){
  const res=applyWordAnswer(b,cur,ok,dontKnow,(word,c)=>{
    if(Q.context!=="revive"&&!Q.requeued.has(word.key)){
      Q.requeued.add(word.key);
-     const pos=Math.min(Q.queue.length,Q.idx+4);
+     const pos=Math.min(Q.queue.length,Q.idx+6);
      Q.queue.splice(pos,0,{word,type:c.type==="spelling"?"term2mean":c.type});
    }
  });
@@ -2899,7 +2922,7 @@ function jumpReset(){
   char:{x:start.x,y:start.y,dir:1},phase:"idle",anim:null,
   charging:false,chargeStartedAt:0,power:0,paused:false,dead:false,jumpCount:0,
   settled:false,recorded:false,answered:0,correct:0,wordCoins:0,
-  queue:[],qIndex:0,requeued:new Set(),currentQ:null,lastFeedback:"",
+  queue:[],qIndex:0,requeued:new Set(),dealt:new Set(),currentQ:null,lastFeedback:"",
   floaters:[],halo:null,startedAt:Date.now(),tutorial:true,
   qOpen:false,qReason:"",session:null,pendingEnergy:0
  };
@@ -2978,19 +3001,43 @@ function updateJumpHUD(){
  if(topCoin)topCoin.innerHTML=`<span class="c">★</span>${S.coins}`;
 }
 /* ===== answer questions to collect energy ===== */
-function prepareJumpQueue(){
+function appendJumpQuestions(count){
  const b=bank();
- J.queue=dealQuestions(b,12).map((w,i)=>({word:w,type:questionTypeFor(b,i)}));
- J.qIndex=0;J.requeued=new Set();
+ if(!J.dealt)J.dealt=new Set();
+ let more=dealQuestions(b,count,J.dealt);
+ more.forEach(w=>J.dealt.add(w.key));
+ if(more.length<count){
+   /* eligible pool exhausted: start a new cycle, but keep the last 5 dealt
+      and every upcoming queued word excluded so nothing repeats back-to-back */
+   const keep=new Set(J.queue.slice(Math.max(0,J.qIndex-5)).map(q=>q.word.key));
+   more.forEach(w=>keep.add(w.key));
+   J.dealt=keep;
+   const extra=dealQuestions(b,count-more.length,J.dealt);
+   extra.forEach(w=>J.dealt.add(w.key));
+   more=more.concat(extra);
+   if(more.length<count){
+     /* tiny pool: repeat only after every eligible word was dealt,
+        still avoiding the most recent few when possible */
+     const recent=new Set(J.queue.slice(Math.max(0,J.qIndex-2),J.qIndex+1).map(q=>q.word.key));
+     more.forEach(w=>recent.add(w.key));
+     let forced=dealQuestions(b,count-more.length,recent);
+     if(!forced.length)forced=dealQuestions(b,count-more.length,null);
+     more=more.concat(forced);
+   }
+ }
+ const base=J.queue.length;
+ more.slice(0,count).forEach((w,i)=>J.queue.push({word:w,type:questionTypeFor(b,base+i)}));
+ return more.length;
+}
+function prepareJumpQueue(){
+ J.queue=[];J.qIndex=0;
+ if(!J.requeued)J.requeued=new Set();
+ if(!J.dealt)J.dealt=new Set();
+ appendJumpQuestions(12);
 }
 function ensureJumpQueue(){
  if(J.qIndex<J.queue.length-4)return;
- const b=bank();
- const recent=new Set(J.queue.slice(Math.max(0,J.qIndex-6),J.qIndex+2).map(q=>q.word.key));
- let more=dealQuestions(b,12).filter(w=>!recent.has(w.key));
- if(more.length<6)more=more.concat(dealQuestions(b,12));
- const base=J.queue.length;
- more.slice(0,12).forEach((w,i)=>J.queue.push({word:w,type:questionTypeFor(b,base+i)}));
+ appendJumpQuestions(12);
 }
 function jumpQuestionOptions(cur){
  const b=bank(),w=cur.word;
@@ -3097,7 +3144,8 @@ function renderJumpQuestion(){
      `<button class="optbtn" data-val="${esc(o)}" onclick="jumpAnswerChoice(this)">${esc(o)}</button>`).join("")}</div>`;
  }
  box.innerHTML=`${energySheetHeadHTML()}<div class="jump-question">
-   ${J.lastFeedback?`<div class="jump-feedback ok">${J.lastFeedback}</div>`:""}
+   ${J.lastFeedback?`<div class="jump-feedback ok">${J.lastFeedback}</div>`
+   :S.energy>=100?`<div class="jump-feedback ok">⚡ 能量已滿，繼續答題賺金幣、學單字</div>`:""}
    ${prompt}${body}
    <div class="row" style="margin-top:10px">
      <button class="btn" id="jump-dontknow" onclick="jumpDontKnow()">我不知道，看單字卡</button>
@@ -3147,7 +3195,8 @@ function settleJumpAnswer(ok,dontKnow){
  const res=applyWordAnswer(b,cur,ok,dontKnow,(word,c)=>{
    if(!J.requeued.has(word.key)){
      J.requeued.add(word.key);
-     const pos=Math.min(J.queue.length,J.qIndex+4);
+     while(J.queue.length<J.qIndex+6&&appendJumpQuestions(12)>0){}
+     const pos=Math.min(J.queue.length,J.qIndex+6);
      J.queue.splice(pos,0,{word,type:c.type==="spelling"?"term2mean":c.type});
    }
  });
@@ -3159,12 +3208,13 @@ function settleJumpAnswer(ok,dontKnow){
    const gained=addEnergy(want);
    if(J.session)J.session.energy+=gained;
    sfx("correct");if(res.earned>0)setTimeout(()=>sfx("coin"),170);
-   J.lastFeedback=`答對了！+${gained}⚡${res.earned>0?`・金幣 +${res.earned}`:""}${res.note?`・${esc(res.note)}`:""}${S.energy>=100?"・能量滿了！":""}`;
+   J.lastFeedback=S.energy>=100
+     ?`答對了！⚡ 能量已滿，繼續答題賺金幣、學單字${res.earned>0?`・金幣 +${res.earned}`:""}${res.note?`・${esc(res.note)}`:""}`
+     :`答對了！+${gained}⚡${res.earned>0?`・金幣 +${res.earned}`:""}${res.note?`・${esc(res.note)}`:""}`;
    updateJumpHUD();
    const ses=J.session;
    setTimeout(()=>{
      if(!J||!J.qOpen||J.session!==ses)return;
-     if(S.energy>=100){renderJumpQuestion();return}
      J.qIndex++;renderJumpQuestion();
    },1050);
  }else{
@@ -3176,7 +3226,7 @@ function settleJumpAnswer(ok,dontKnow){
        <b>${esc(w.term)}</b>${w.reading?"（"+esc(w.reading)+"）":""} ＝ ${esc(w.meaning)}。<br>
        已加入弱字，稍後會再出現一次。記住它，按下面領 +2⚡。</div>
      <button class="btn primary" style="width:100%;min-height:56px;font-size:19px"
-       onclick="jumpNextQuestion()">記住了，領 +2⚡ 下一題</button></div>
+       onclick="jumpNextQuestion()">${S.energy>=100?"記住了，下一題（能量已滿）":"記住了，領 +2⚡ 下一題"}</button></div>
      ${backToJumpHTML()}`;
    updateEnergyUI(false);
  }
@@ -3325,6 +3375,8 @@ function finalizeJumpRun(opts){
  const jumpCoins=Math.max(0,Math.min(score,15-S.stats.daily.jumpEarned));
  S.coins+=jumpCoins;S.stats.daily.jumpEarned+=jumpCoins;S.stats.daily.earned+=jumpCoins;
  save();updateJumpHUD();
+ if(typeof submitGlobalScore==="function"&&supabaseConfigured())
+   submitGlobalScore().catch(()=>{/* offline: next board open resubmits */});
  return{score,prevBest,isRecord,jumpCoins,wordCoins:J.wordCoins,
    answered:J.answered,correct:J.correct,perfectCount:J.perfectCount,mode:J.mode};
 }
@@ -4345,9 +4397,451 @@ function cancelWish(id){
  });
 }
 
-/* ============ leaderboard ============ */
-let LB={tab:"local",board:"jump"};
-function setLB(tab,board){if(tab)LB.tab=tab;if(board)LB.board=board;render()}
+
+/* ============ opt-in vocabulary bank sharing ============
+   Default OFF for every bank. Nothing is shared until the player explicitly
+   confirms the exact field list. Shared: bank name, language (+sublabel),
+   words (term + meaning) only. Never: progress, coins, energy, exam dates,
+   wishes, house, nickname history. Offline share code works without server. */
+const BANK_LANG_LABEL={en:"英文",ja:"日文",indigenous:"族語",custom:"其他語言"};
+function bankSharePayload(b){
+ const words=bankWords(b).filter(w=>w.term&&w.meaning).slice(0,2000)
+   .map(w=>({term:String(w.term).slice(0,200),meaning:String(w.meaning).slice(0,500)}));
+ return {v:1,kind:"vocab-bank",name:String(b.name||"分享的單字庫").slice(0,40),
+   language:b.type||"custom",sublabel:String(b.sublabel||"").slice(0,60),words};
+}
+function bankShareCardHTML(b){
+ const on=!!(b.share&&b.share.enabled);
+ return `<div class="card">
+   <div class="row"><h2 style="margin:0">分享我的單字庫</h2><span class="sp"></span>
+     <button class="chip ${on?"on":""}" aria-pressed="${on}" onclick="toggleBankShare()">
+       分享設定：${on?"開啟中":"關閉（預設）"}</button></div>
+   <p class="muted">要不要分享由你決定，預設不分享。開啟前會先列清楚分享哪些欄位；
+   只分享庫名、語言和單字＋中文意思，<b>不分享</b>學習進度、金幣、能量和段考日期。</p>
+   <div class="row">
+     <button class="btn primary" onclick="showBankShareCode()">🔗 分享我的單字庫</button>
+     <button class="btn sky" onclick="browseSharedBanks()">🌐 逛逛大家分享的單字庫</button>
+     <button class="btn" onclick="openBankImport()">輸入分享碼</button>
+   </div>
+   ${on&&b.share.sharedId?`<p class="muted small">已發布到線上分享庫，可隨時關閉分享下架。</p>`
+     :on?`<p class="muted small">分享已開啟，可用分享碼／連結給朋友${supabaseConfigured()?"":"（線上分享庫設定完成後也會發布上去）"}。</p>`:""}
+ </div>`;
+}
+function toggleBankShare(){
+ const b=bank();
+ if(b.share&&b.share.enabled){
+   confirmModal("關閉分享？",
+     "關閉後會從線上分享庫下架。已經傳出去的分享碼／連結無法收回，拿到碼的人仍可匯入那一份單字。你的單字庫和學習進度不受影響。",
+     ()=>disableBankShare(),"關閉分享");
+   return;
+ }
+ const payload=bankSharePayload(b);
+ openSheet(`<h2>開啟分享「${esc(b.name)}」？</h2>
+  <p style="line-height:1.8">開啟後，<b>只會分享這些欄位</b>：<br>
+  ✅ 單字庫名稱：${esc(payload.name)}<br>
+  ✅ 語言：${esc(BANK_LANG_LABEL[payload.language]||payload.language)}${payload.sublabel?"・"+esc(payload.sublabel):""}<br>
+  ✅ 單字＋中文意思：共 ${payload.words.length} 字<br><br>
+  <b>絕對不分享</b>：學習進度、精熟狀態、金幣、能量、段考日期、許願池、房子與家具。<br>
+  你可以隨時關閉分享下架；已傳出的分享碼無法收回。</p>
+  <div class="row" style="margin-top:14px">
+    <button class="btn primary" onclick="confirmEnableBankShare()">我了解，開啟分享</button>
+    <button class="btn" onclick="closeSheet()">先不要</button></div>`);
+}
+async function confirmEnableBankShare(){
+ const b=bank();
+ if(!bankSharePayload(b).words.length){toast("這個庫還沒有可分享的單字");return}
+ b.share=b.share||{enabled:false,sharedId:null};
+ b.share.enabled=true;save();closeSheet();render();
+ toast("分享已開啟");
+ if(supabaseConfigured()){
+   try{await publishSharedBank(b);render();toast("已發布到線上分享庫")}
+   catch(e){toast("線上發布失敗，分享碼仍可使用，稍後再試")}
+ }
+}
+async function disableBankShare(){
+ const b=bank();
+ b.share.enabled=false;save();render();
+ if(supabaseConfigured()&&b.share.sharedId){
+   try{await unshareSharedBank(b);b.share.sharedId=null;save();render();toast("已關閉分享並下架")}
+   catch(e){toast("本機已關閉，但線上下架失敗，請連網後再關一次")}
+ }else toast("已關閉分享");
+}
+function bankShareSecret(b){
+ if(!S.shareSecrets[b.id])
+   S.shareSecrets[b.id]=(window.crypto&&crypto.randomUUID)?crypto.randomUUID()
+     :"s-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,16);
+ save();return S.shareSecrets[b.id];
+}
+async function sha256Hex(text){
+ if(window.crypto&&crypto.subtle&&crypto.subtle.digest){
+   const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+   return [...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,"0")).join("");
+ }
+ return sha256HexSync(text); /* http/file contexts have no crypto.subtle */
+}
+function sha256HexSync(ascii){
+ const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+ 0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+ 0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+ 0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+ 0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+ 0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+ 0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+ 0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+ let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+ const bytes=[...new TextEncoder().encode(ascii)];
+ const bitLen=bytes.length*8;
+ bytes.push(0x80);
+ while(bytes.length%64!==56)bytes.push(0);
+ for(let i=7;i>=0;i--)bytes.push(Math.floor(bitLen/Math.pow(2,i*8))%256);
+ const rr=(x,n)=>(x>>>n)|(x<<(32-n));
+ for(let off=0;off<bytes.length;off+=64){
+   const w=new Array(64);
+   for(let i=0;i<16;i++)w[i]=(bytes[off+i*4]<<24)|(bytes[off+i*4+1]<<16)|(bytes[off+i*4+2]<<8)|bytes[off+i*4+3];
+   for(let i=16;i<64;i++){
+     const s0=rr(w[i-15],7)^rr(w[i-15],18)^(w[i-15]>>>3);
+     const s1=rr(w[i-2],17)^rr(w[i-2],19)^(w[i-2]>>>10);
+     w[i]=(w[i-16]+s0+w[i-7]+s1)|0;
+   }
+   let [a,b,c,d,e,f,g,h]=H;
+   for(let i=0;i<64;i++){
+     const S1=rr(e,6)^rr(e,11)^rr(e,25),ch=(e&f)^(~e&g);
+     const t1=(h+S1+ch+K[i]+w[i])|0;
+     const S0=rr(a,2)^rr(a,13)^rr(a,22),mj=(a&b)^(a&c)^(b&c);
+     const t2=(S0+mj)|0;
+     h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+   }
+   H=H.map((v,i)=>(v+[a,b,c,d,e,f,g,h][i])|0);
+ }
+ return H.map(v=>(v>>>0).toString(16).padStart(8,"0")).join("");
+}
+async function publishSharedBank(b){
+ const payload=bankSharePayload(b);
+ const row={owner_player_id:S.playerId,
+   owner_secret_hash:await sha256Hex(bankShareSecret(b)),
+   title:payload.name,language:payload.language,sublabel:payload.sublabel,
+   words:payload.words,word_count:payload.words.length,is_public:true,
+   updated_at:new Date().toISOString()};
+ const secret=bankShareSecret(b);
+ if(b.share.sharedId){
+   const res=await supaFetch("shared_banks?id=eq."+encodeURIComponent(b.share.sharedId),
+     {method:"PATCH",headers:{Prefer:"return=representation","x-owner-secret":secret},body:row});
+   if(res.ok){const rows=await res.json();if(rows&&rows.length)return rows[0]}
+   b.share.sharedId=null; /* row gone: recreate below */
+ }
+ const res=await supaFetch("shared_banks",{method:"POST",
+   headers:{Prefer:"return=representation"},body:row});
+ if(!res.ok)throw new Error("publish "+res.status);
+ const rows=await res.json();
+ if(rows&&rows[0]){b.share.sharedId=rows[0].id;save();return rows[0]}
+ throw new Error("publish empty");
+}
+async function unshareSharedBank(b){
+ const res=await supaFetch("shared_banks?id=eq."+encodeURIComponent(b.share.sharedId),
+   {method:"DELETE",headers:{"x-owner-secret":bankShareSecret(b)}});
+ if(!res.ok)throw new Error("unshare "+res.status);
+}
+async function encodeBankShareCode(payload){
+ const json=JSON.stringify(payload);
+ let bytes=new TextEncoder().encode(json),kind="P";
+ if(typeof CompressionStream!=="undefined"){
+   try{const stream=new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
+     bytes=new Uint8Array(await new Response(stream).arrayBuffer());kind="G"}catch(e){}
+ }
+ const body=_b64urlEncode(bytes);
+ return "TTWKBANK1."+kind+"."+body+"."+_fnv(body);
+}
+async function decodeBankShareCode(code){
+ const parts=String(code||"").trim().replace(/\s+/g,"").split(".");
+ if(parts.length!==4||parts[0]!=="TTWKBANK1")throw new Error("format");
+ if(_fnv(parts[2])!==parts[3])throw new Error("checksum");
+ let bytes=_b64urlDecode(parts[2]);
+ if(parts[1]==="G"){
+   if(typeof DecompressionStream==="undefined")throw new Error("gzip-unsupported");
+   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+   bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+ }else if(parts[1]!=="P")throw new Error("format");
+ const data=JSON.parse(new TextDecoder().decode(bytes));
+ return validateBankPayload(data);
+}
+function validateBankPayload(data){
+ if(!data||data.kind!=="vocab-bank"||!Array.isArray(data.words))throw new Error("data");
+ const seen=new Set(),words=[];
+ for(const w of data.words.slice(0,2000)){
+   const term=String((w&&w.term)||"").trim().slice(0,200);
+   const meaning=String((w&&w.meaning)||"").trim().slice(0,500);
+   const k=normTerm(term);
+   if(!term||!meaning||seen.has(k))continue;
+   seen.add(k);words.push({term,meaning});
+ }
+ if(!words.length)throw new Error("empty");
+ return {v:1,kind:"vocab-bank",
+   name:String(data.name||"分享的單字庫").slice(0,40),
+   language:["en","ja","indigenous","custom"].includes(data.language)?data.language:"custom",
+   sublabel:String(data.sublabel||"").slice(0,60),words};
+}
+let _bankShareCodeCache="";
+async function showBankShareCode(){
+ const b=bank();
+ if(!(b.share&&b.share.enabled)){toggleBankShare();return}
+ const payload=bankSharePayload(b);
+ if(!payload.words.length){toast("這個庫還沒有可分享的單字");return}
+ _bankShareCodeCache=await encodeBankShareCode(payload);
+ const link=(location.origin&&location.origin!=="null")
+   ?location.origin+location.pathname+"#bank="+encodeURIComponent(_bankShareCodeCache):"";
+ openSheet(`<h2>分享「${esc(payload.name)}」</h2>
+  <p class="muted">共 ${payload.words.length} 字・${esc(BANK_LANG_LABEL[payload.language]||payload.language)}${payload.sublabel?"・"+esc(payload.sublabel):""}。
+  分享碼只含庫名、語言、單字＋中文意思，不含進度、金幣和段考日期。朋友貼上分享碼或打開連結就能匯入成新單字庫。</p>
+  <label class="f">分享碼</label>
+  <textarea id="bank-share-code" readonly style="min-height:90px">${esc(_bankShareCodeCache)}</textarea>
+  ${link?`<label class="f">分享連結</label><textarea id="bank-share-link" readonly style="min-height:64px">${esc(link)}</textarea>`:""}
+  <div class="row" style="margin-top:12px">
+    <button class="btn primary" onclick="copyBankShareText('bank-share-code')">複製分享碼</button>
+    ${link?`<button class="btn sky" onclick="copyBankShareText('bank-share-link')">複製連結</button>`:""}
+    <button class="btn" onclick="closeSheet()">關閉</button></div>`);
+}
+function copyBankShareText(id){
+ const el=document.getElementById(id);if(!el)return;
+ const done=()=>{sfx("share");toast("複製好了，傳給朋友吧")};
+ if(navigator.clipboard&&navigator.clipboard.writeText)
+   navigator.clipboard.writeText(el.value).then(done).catch(()=>{el.select();toast("請長按手動複製")});
+ else{el.select();toast("請長按手動複製")}
+}
+function openBankImport(){
+ openSheet(`<h2>輸入單字庫分享碼</h2>
+  <p class="muted">貼上朋友給的分享碼（TTWKBANK1.…），匯入前會先預覽，
+  匯入成一本新單字庫；你背過的字會保留原本進度，不會重置。</p>
+  <textarea id="bank-code-in" placeholder="貼上分享碼…" style="min-height:100px"></textarea>
+  <div class="row" style="margin-top:12px">
+    <button class="btn primary" onclick="previewBankCodeImport()">檢查分享碼</button>
+    <button class="btn" onclick="closeSheet()">取消</button></div>
+  <div id="bank-import-result"></div>`);
+}
+async function previewBankCodeImport(){
+ try{
+   const payload=await decodeBankShareCode($("#bank-code-in").value);
+   previewBankImport(payload,"分享碼");
+ }catch(e){
+   const el=$("#bank-import-result");
+   if(el)el.innerHTML=`<p class="feedback no">分享碼不完整或已損壞，請確認有完整複製（開頭是 TTWKBANK1.）。目前的單字庫沒有被動到。</p>`;
+ }
+}
+let _bankImportPending=null;
+function previewBankImport(payload,sourceLabel){
+ _bankImportPending=payload;
+ const preview=payload.words.slice(0,8)
+   .map(w=>`<div class="wordrow"><div style="flex:1"><span class="term">${esc(w.term)}</span>
+     <div class="mean">${esc(w.meaning)}</div></div></div>`).join("");
+ openSheet(`<h2>匯入「${esc(payload.name)}」？</h2>
+  <p class="muted">來源：${esc(sourceLabel||"分享")}・語言：${esc(BANK_LANG_LABEL[payload.language]||payload.language)}${payload.sublabel?"・"+esc(payload.sublabel):""}
+  ・共 <b>${payload.words.length}</b> 字。匯入成一本新單字庫，重複字自動去重；
+  你在其他庫背過的字會帶著原本進度進來，不重置、不刷錢。</p>
+  ${preview}${payload.words.length>8?`<p class="muted">…還有 ${payload.words.length-8} 字</p>`:""}
+  <div class="row" style="margin-top:14px">
+    <button class="btn primary" onclick="confirmBankImport()">匯入成新單字庫</button>
+    <button class="btn" onclick="closeSheet()">取消</button></div>`);
+}
+function confirmBankImport(){
+ const payload=_bankImportPending;if(!payload)return;
+ _bankImportPending=null;
+ const hash=_fnv(JSON.stringify(payload.words));
+ let nb=S.banks.find(x=>x.sourceHash===hash);
+ let added=0;
+ if(!nb){
+   const nameTaken=S.banks.some(x=>x.name===payload.name);
+   nb={id:uid(),name:payload.name+(nameTaken?"（分享）":""),type:payload.language,
+     sublabel:payload.sublabel,builtin:null,
+     capacity:Math.max(200,Math.ceil(payload.words.length/200)*200),
+     cleared:false,words:[],share:{enabled:false,sharedId:null},sourceHash:hash};
+   S.banks.push(nb);
+ }
+ const existing=new Set((nb.words||[]).map(w=>normTerm(w.term)));
+ for(const w of payload.words){
+   const k=normTerm(w.term);
+   if(existing.has(k))continue;
+   nb.words.push({term:w.term,meaning:w.meaning,reading:""});
+   existing.add(k);added++;
+   /* preserve lifetime history: copy most advanced progress for this term
+      from any existing bank, never downgrade */
+   const targetKey=histKey(nb.id,w.term);
+   let best=S.history[targetKey]||null;
+   for(const key in S.history){
+     const rest=key.slice(key.indexOf("|")+1);
+     if(rest!==k)continue;
+     const cand=S.history[key];
+     if(!best||((cand.correct||0)+(cand.stage||0)*10)>((best.correct||0)+(best.stage||0)*10))
+       best=cand;
+   }
+   if(best)S.history[targetKey]=JSON.parse(JSON.stringify(best));
+ }
+ S.currentBankId=nb.id;save();closeSheet();go("words");
+ toast(added?`已匯入「${nb.name}」，新增 ${added} 字`:`「${nb.name}」已經有了，沒有重複匯入`);
+}
+let _sharedBrowse=[];
+async function browseSharedBanks(){
+ if(!supabaseConfigured()){
+   openSheet(`<h2>大家分享的單字庫</h2>
+    <p class="muted" style="font-size:16px">線上分享庫設定中：免費雲端資料庫開好後，
+    這裡就能逛大家自願分享的單字庫並下載。現在先用分享碼／連結互相傳，一樣可以匯入。</p>
+    <div class="row"><button class="btn primary" onclick="openBankImport()">輸入分享碼</button>
+    <button class="btn" onclick="closeSheet()">關閉</button></div>`);
+   return;
+ }
+ openSheet(`<h2>大家分享的單字庫</h2><p class="muted">正在載入…</p>`);
+ try{
+   const res=await supaFetch("shared_banks?select=id,title,language,sublabel,word_count,downloads,reports,updated_at,owner_player_id"
+     +"&is_public=eq.true&order=downloads.desc,updated_at.desc&limit=50");
+   if(!res.ok)throw new Error("browse "+res.status);
+   _sharedBrowse=await res.json();
+   renderSharedBrowse("");
+ }catch(e){
+   openSheet(`<h2>大家分享的單字庫</h2>
+    <p class="feedback no">連不上線上分享庫（可能沒有網路）。分享碼匯入不受影響。</p>
+    <div class="row"><button class="btn primary" onclick="browseSharedBanks()">再試一次</button>
+    <button class="btn" onclick="openBankImport()">輸入分享碼</button>
+    <button class="btn" onclick="closeSheet()">關閉</button></div>`);
+ }
+}
+function renderSharedBrowse(q){
+ const list=_sharedBrowse.filter(r=>!q
+   ||String(r.title||"").includes(q)||String(r.sublabel||"").includes(q));
+ openSheet(`<h2>大家分享的單字庫</h2>
+  <p class="muted">都是玩家自願分享的：只有庫名、語言、單字＋中文意思。
+  下載會匯入成你的新單字庫，背過的字保留進度。</p>
+  <input type="text" placeholder="搜尋庫名或語言…" value="${esc(q||"")}"
+    oninput="renderSharedBrowse(this.value)">
+  ${list.length?list.map(r=>{
+    const i=_sharedBrowse.indexOf(r);
+    return `<div class="wordrow"><div style="flex:1;min-width:0">
+      <span class="term">${esc(r.title||"分享的單字庫")}</span>
+      <div class="mean">${esc(BANK_LANG_LABEL[r.language]||r.language||"")}${r.sublabel?"・"+esc(r.sublabel):""}
+      ・${r.word_count||0} 字・下載 ${r.downloads||0} 次</div></div>
+      <button class="btn primary" onclick="downloadSharedBank(${i})">下載</button>
+      <button class="btn" onclick="reportSharedBank(${i})">檢舉</button></div>`;
+  }).join(""):`<div class="empty"><div class="em">🌱</div>還沒有人分享，或找不到符合的單字庫。<br>你可以當第一個分享的人！</div>`}
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="closeSheet()">關閉</button></div>`);
+}
+async function downloadSharedBank(i){
+ const row=_sharedBrowse[i];if(!row)return;
+ try{
+   const res=await supaFetch("shared_banks?select=title,language,sublabel,words&id=eq."
+     +encodeURIComponent(row.id));
+   if(!res.ok)throw new Error("download "+res.status);
+   const rows=await res.json();
+   if(!rows||!rows[0])throw new Error("gone");
+   const payload=validateBankPayload({kind:"vocab-bank",name:rows[0].title,
+     language:rows[0].language,sublabel:rows[0].sublabel,words:rows[0].words});
+   supaFetch("rpc/increment_bank_downloads",{method:"POST",body:{bank_id:row.id}}).catch(()=>{});
+   previewBankImport(payload,"線上分享庫");
+ }catch(e){toast("下載失敗，可能已被分享者下架")}
+}
+async function reportSharedBank(i){
+ const row=_sharedBrowse[i];if(!row)return;
+ confirmModal("檢舉這個單字庫？","如果內容不恰當或不是分享者自己的單字，可以檢舉。檢舉只會通知管理，不會刪除你的資料。",
+  async()=>{
+    try{
+      const res=await supaFetch("rpc/report_shared_bank",{method:"POST",body:{bank_id:row.id}});
+      if(!res.ok)throw new Error("report "+res.status);
+      toast("已送出檢舉，謝謝你");
+    }catch(e){toast("檢舉送出失敗，請稍後再試")}
+  },"送出檢舉");
+}
+async function checkBankShareHash(){
+ const m=String(location.hash||"").match(/^#bank=(.+)$/);
+ if(!m)return;
+ history.replaceState(null,"",location.pathname+location.search);
+ try{
+   const payload=await decodeBankShareCode(decodeURIComponent(m[1]));
+   previewBankImport(payload,"分享連結");
+ }catch(e){toast("分享連結不完整，無法匯入")}
+}
+
+/* ============ leaderboard (local + Supabase global) ============ */
+let LB={tab:"local",board:"jump",global:{status:"idle",rows:[],myRank:null,error:"",fetchedAt:0}};
+function supabaseConfigured(){return !!(SUPABASE_URL&&SUPABASE_ANON_KEY)}
+function cleanNickname(v){
+ /* length + character filter for anything shown on the public board */
+ let t=String(v||"").replace(/[\u0000-\u001f\u007f<>]/g,"").replace(/\s+/g," ").trim();
+ t=Array.from(t).slice(0,12).join("").trim();
+ return t||"玩家";
+}
+function lbPayload(){
+ return {player_id:S.playerId,nickname:cleanNickname(S.nickname),
+   mascot:mascotById(S.mascotId).id,
+   best_score:Math.max(0,Math.min(LB_SCORE_CAP,Math.floor(_syncBestJump(S)||0))),
+   mastered:Math.max(0,Math.min(LB_MASTERED_CAP,masteredCount())),
+   updated_at:new Date().toISOString()};
+}
+async function supaFetch(path,opts){
+ opts=opts||{};
+ const ctrl=("AbortController" in window)?new AbortController():null;
+ const timer=ctrl?setTimeout(()=>ctrl.abort(),10000):null;
+ try{
+   const res=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/rest/v1/"+path,{
+     method:opts.method||"GET",
+     headers:Object.assign({apikey:SUPABASE_ANON_KEY,
+       Authorization:"Bearer "+SUPABASE_ANON_KEY,
+       "Content-Type":"application/json"},opts.headers||{}),
+     body:opts.body==null?undefined:JSON.stringify(opts.body),
+     signal:ctrl?ctrl.signal:undefined});
+   if(timer)clearTimeout(timer);
+   return res;
+ }catch(e){if(timer)clearTimeout(timer);throw e}
+}
+async function submitGlobalScore(){
+ if(!supabaseConfigured())return false;
+ const mine=lbPayload();
+ /* read own row first and keep the max, so a reset device never lowers the board */
+ const own=await supaFetch("leaderboard?select=best_score,mastered&player_id=eq."
+   +encodeURIComponent(mine.player_id));
+ if(own.ok){
+   const rows=await own.json();
+   if(rows&&rows[0]){
+     mine.best_score=Math.max(mine.best_score,Math.min(LB_SCORE_CAP,rows[0].best_score||0));
+     mine.mastered=Math.max(mine.mastered,Math.min(LB_MASTERED_CAP,rows[0].mastered||0));
+   }
+ }
+ const res=await supaFetch("leaderboard?on_conflict=player_id",{method:"POST",
+   headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:mine});
+ if(!res.ok)throw new Error("submit "+res.status);
+ return true;
+}
+async function loadGlobalBoard(){
+ if(!supabaseConfigured()){LB.global={status:"unconfigured",rows:[],myRank:null,error:"",fetchedAt:0};return}
+ if(LB.global.status==="loading")return;
+ LB.global.status="loading";LB.global.error="";
+ if(VIEW==="board"&&LB.tab==="global")render();
+ try{
+   await submitGlobalScore();
+   const res=await supaFetch("leaderboard?select=player_id,nickname,mascot,best_score,mastered,updated_at"
+     +"&order=best_score.desc,mastered.desc,updated_at.asc&limit=50");
+   if(!res.ok)throw new Error("fetch "+res.status);
+   const rows=await res.json();
+   let myRank=null;
+   const idx=rows.findIndex(r=>r.player_id===S.playerId);
+   if(idx>=0)myRank=idx+1;
+   else{
+     const mine=lbPayload();
+     const filter="or=(best_score.gt."+mine.best_score
+       +",and(best_score.eq."+mine.best_score+",mastered.gt."+mine.mastered+"))";
+     const cres=await supaFetch("leaderboard?select=player_id&"+filter,
+       {headers:{Prefer:"count=exact",Range:"0-0"}});
+     const range=cres.headers.get("content-range")||"";
+     const total=Number((range.split("/")[1]||"").trim());
+     if(isFinite(total))myRank=total+1;
+   }
+   LB.global={status:"ready",rows:Array.isArray(rows)?rows:[],myRank,error:"",fetchedAt:Date.now()};
+ }catch(e){
+   LB.global={status:"error",rows:[],myRank:null,
+     error:"連不上全服排行榜（可能沒有網路，或伺服器還沒設定好）。本機紀錄不受影響，稍後再刷新看看。",
+     fetchedAt:Date.now()};
+ }
+ if(VIEW==="board"&&LB.tab==="global")render();
+}
+function setLB(tab,board){
+ if(tab)LB.tab=tab;if(board)LB.board=board;render();
+ if(LB.tab==="global")loadGlobalBoard();
+}
 function localJumpRows(){
  const rows=(S.jumpRecords||[]).slice().sort((a,b)=>b.score-a.score);
  if(!rows.length&&S.stats.bestJump>0)
@@ -4361,20 +4855,48 @@ function medalHTML(i){
  return `<span class="ranknum">${i+1}</span>`;
 }
 function renderBoard(){
+ if(LB.tab==="global"&&supabaseConfigured()
+   &&LB.global.status!=="loading"&&Date.now()-(LB.global.fetchedAt||0)>30000)
+   setTimeout(loadGlobalBoard,0);
  const rows=localJumpRows();
  const myBest=rows.length?rows[0].score:0;
  const myRank=rows.length?1:null;
  let body="";
  if(LB.tab==="global"){
-   body=`<div class="lbcard" style="text-align:center;padding:26px 18px">
-     <div style="width:110px;margin:0 auto">${mascotSVG(S.mascotId)}</div>
-     <h2 style="margin:10px 0 6px">全服排行需要線上版</h2>
-     <p class="muted" style="font-size:16px">試玩版還沒有伺服器，所以全服排行還不能用，
-     我們不放假的玩家和分數。先用「本機排行」記錄自己的紀錄，
-     等線上版做好，你的暱稱和最佳分數就可以直接送上全服榜。</p>
-     <p style="font-size:18px"><b>${esc(S.nickname)}</b>・最佳 <b style="color:#ff7ba9">${S.stats.bestJump} 分</b>
-     ・精熟 <b style="color:#ff7ba9">${masteredCount()} 字</b></p>
-   </div>`;
+   const g=LB.global;
+   if(!supabaseConfigured()){
+     body=`<div class="lbcard" style="text-align:center;padding:26px 18px">
+       <div style="width:110px;margin:0 auto">${mascotSVG(S.mascotId)}</div>
+       <h2 style="margin:10px 0 6px">全服排行設定中</h2>
+       <p class="muted" style="font-size:16px">全服排行榜的程式已經準備好，
+       等免費雲端資料庫開好、鑰匙填進來就會開放。我們不放假的玩家和分數，
+       先用「本機排行」記錄自己的紀錄。</p>
+       <p style="font-size:18px"><b>${esc(cleanNickname(S.nickname))}</b>・最佳 <b style="color:#ff7ba9">${S.stats.bestJump} 分</b>
+       ・精熟 <b style="color:#ff7ba9">${masteredCount()} 字</b></p>
+     </div>`;
+   }else if(g.status==="loading"||g.status==="idle"){
+     body=`<div class="lbcard"><div class="empty"><div class="em">🌐</div>正在連上全服排行榜…</div></div>`;
+   }else if(g.status==="error"){
+     body=`<div class="lbcard" style="text-align:center;padding:24px 18px">
+       <div class="em" style="font-size:44px">📡</div>
+       <h2 style="margin:8px 0 6px">暫時連不上</h2>
+       <p class="muted" style="font-size:16px">${esc(g.error)}</p>
+       <button class="btn primary" onclick="loadGlobalBoard()">再試一次</button></div>`;
+   }else if(!g.rows.length){
+     body=`<div class="lbcard"><div class="empty"><div class="em">🏆</div>
+       全服榜還沒有人，你會是第一個！<br>去跳一局，再回來刷新。</div></div>`;
+   }else{
+     body=`<div class="lbcard">${g.rows.map((r,i)=>`
+       <div class="lbrow ${r.player_id===S.playerId?"mine":""}">${medalHTML(i)}
+         <span class="lbava">${mascotSVG(mascotById(r.mascot).id)}</span>
+         <span><span class="lbname">${esc(cleanNickname(r.nickname))}</span>
+         <div class="lbsub">和 ${esc(mascotById(r.mascot).name)} 一起・精熟 ${Math.max(0,Math.min(LB_MASTERED_CAP,r.mastered||0))} 字</div></span>
+         <span class="lbscore">${Math.max(0,Math.min(LB_SCORE_CAP,r.best_score||0))}</span>
+       </div>`).join("")}
+       <p class="muted" style="text-align:center;margin:12px 4px 6px">
+       全服只上傳暱稱、小夥伴、最佳分數與精熟字數，不上傳單字庫與學習紀錄。</p>
+     </div>`;
+   }
  }else if(LB.board==="mastered"){
    body=`<div class="lbcard">
      <div class="lbrow mine">${medalHTML(0)}
@@ -4409,12 +4931,16 @@ function renderBoard(){
    <button class="${LB.board==="mastered"?"on":""}" onclick="setLB(null,'mastered')" style="font-size:16px;min-height:48px">📚 精熟單字數</button>
  </div>`:""}
  <p class="lbmy">我的暱稱：${esc(S.nickname)}　
- ${LB.tab==="global"?"全服排行尚未開放":LB.board==="mastered"?`本機精熟 ${masteredCount()} 字`
+ ${LB.tab==="global"
+   ?(!supabaseConfigured()?"全服排行設定中"
+     :LB.global.myRank?`全服第 ${LB.global.myRank} 名（最佳 ${S.stats.bestJump} 分・精熟 ${masteredCount()} 字）`
+     :"全服排行")
+   :LB.board==="mastered"?`本機精熟 ${masteredCount()} 字`
    :myRank?`本機第 ${myRank} 名（最佳 ${myBest} 分，共 ${rows.length} 筆紀錄）`:"本機還沒有紀錄"}</p>
  ${body}
  <div class="lbfoot">
    <button class="lb-yellow" onclick="editNickname()">改暱稱</button>
-   <button class="lb-purple" onclick="render();toast('已刷新本機紀錄')">刷新</button>
+   <button class="lb-purple" onclick="${LB.tab==="global"?"loadGlobalBoard()":"render();toast('已刷新本機紀錄')"}">刷新</button>
    <button class="lb-blue" onclick="go('jump')">去跳一跳</button>
  </div>`;
 }
@@ -4428,9 +4954,10 @@ function editNickname(){
   </div>`);
 }
 function saveNickname(){
- const v=$("#nick-in").value.trim();
- if(!v){toast("暱稱不能空白");return}
- S.nickname=v.slice(0,12);save();closeSheet();render();toast("暱稱改好了："+S.nickname);
+ const v=cleanNickname($("#nick-in").value);
+ if(!$("#nick-in").value.trim()){toast("暱稱不能空白");return}
+ S.nickname=v;save();closeSheet();render();toast("暱稱改好了："+S.nickname);
+ if(supabaseConfigured())submitGlobalScore().catch(()=>{});
 }
 /* ============ save transfer （存檔搬家） ============ */
 function renderTransfer(){
@@ -4601,7 +5128,7 @@ function confirmModal(title,body,cb,okLabel){
 }
 function doConfirm(){const cb=confirmCb;confirmCb=null;closeSheet();if(cb)cb()}
 /* ============ init ============ */
-checkDaily();applyIcon();mascotImage(S.mascotId);render();updateSaveUI();
+checkDaily();applyIcon();mascotImage(S.mascotId);render();updateSaveUI();checkBankShareHash();
 document.addEventListener("pointerdown",()=>{audioInit();bgmSync()},{once:false});
 document.addEventListener("click",e=>{
  const btn=e.target.closest&&e.target.closest("button");
