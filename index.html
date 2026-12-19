@@ -1099,6 +1099,28 @@ function _parseState(raw){
      ||typeof d.coins==="number"||d.stats))?d:null;}catch(e){return null}
 }
 function _readLS(key){try{return localStorage.getItem(key)}catch(e){return null}}
+/* Best score may live under different names in older saves / transfer codes,
+   or only inside jumpRecords. Always take the max across every candidate
+   and write it back to the canonical S.stats.bestJump. */
+const _BEST_ALIASES=["bestJump","bestScore","highScore","jumpBest","jumpHighScore","best","high","maxScore","maxJump","jumpRecord"];
+function _bestJumpOf(d){
+ if(!d||typeof d!=="object")return 0;
+ let best=0;
+ const take=v=>{v=Number(v);if(isFinite(v)&&v>best)best=v};
+ for(const k of _BEST_ALIASES){take(d[k]);if(d.stats)take(d.stats[k])}
+ for(const list of [d.jumpRecords,d.records,d.leaderboard,d.jumpLeaderboard])
+   if(Array.isArray(list))for(const r of list)if(r)take(r.score);
+ return Math.floor(best);
+}
+function _syncBestJump(d){
+ if(!d||typeof d!=="object")return 0;
+ if(!d.stats||typeof d.stats!=="object")d.stats={};
+ const best=_bestJumpOf(d);
+ d.stats.bestJump=best;
+ /* keep common aliases in sync so no version reads a stale 0 */
+ d.bestJump=best;d.highScore=best;d.stats.highScore=best;d.stats.bestScore=best;
+ return best;
+}
 /* every key any version may have used; also scan storage for lookalikes */
 const LEGACY_LS_KEYS=[LS_KEY,LS_BACKUP_KEY,"tiao-tiao-wang-guo","tiao-tiao-wang-guo-v0",
  "tiao-tiao-wang-guo-v2","tiao-tiao-dan-zi-wang-guo","jump-vocab-kingdom","jump-vocab-kingdom-v1"];
@@ -1108,14 +1130,14 @@ function _richness(d){
  const learned=(d.stats&&d.stats.totalNewLearned)||0;
  const inv=Array.isArray(d.inventory)?d.inventory.length:0;
  const rec=Array.isArray(d.jumpRecords)?d.jumpRecords.length:0;
- const best=(d.stats&&d.stats.bestJump)||0;
+ const best=_bestJumpOf(d);
  const words=Array.isArray(d.banks)?d.banks.reduce((n,b)=>n+((b.words||[]).length),0):0;
  return hist*100+learned*50+words*20+inv*20+rec*10+best*5+Math.min(d.coins||0,5000)/10;
 }
 function _isFreshLike(d){
  if(!d)return true;
  const hist=d.history?Object.keys(d.history).length:0;
- return hist===0&&!((d.stats||{}).totalNewLearned)&&!(d.stats||{}).bestJump
+ return hist===0&&!((d.stats||{}).totalNewLearned)&&!_bestJumpOf(d)
    &&(Array.isArray(d.inventory)?d.inventory.length:0)<=1&&(d.coins||0)<=120
    &&!(Array.isArray(d.jumpRecords)&&d.jumpRecords.length);
 }
@@ -1149,9 +1171,11 @@ function _mergeStates(a,b){
  for(const r of [...(other.jumpRecords||[]),...(base.jumpRecords||[])])
    if(r)recMap[(r.date||"")+"|"+(r.score||0)+"|"+(r.nickname||"")]=r;
  out.jumpRecords=Object.values(recMap);
- if(a.stats||b.stats){out.stats=Object.assign({},other.stats,base.stats);
+ if(a.stats||b.stats||_bestJumpOf(a)||_bestJumpOf(b)){
+   out.stats=Object.assign({},other.stats,base.stats);
    out.stats.totalNewLearned=Math.max((a.stats||{}).totalNewLearned||0,(b.stats||{}).totalNewLearned||0);
-   out.stats.bestJump=Math.max((a.stats||{}).bestJump||0,(b.stats||{}).bestJump||0)}
+   out.stats.bestJump=Math.max(_bestJumpOf(a),_bestJumpOf(b),_bestJumpOf(out));
+   _syncBestJump(out);}
  if(a.ownedDecor||b.ownedDecor)out.ownedDecor={
    wallpapers:[...new Set([...((a.ownedDecor||{}).wallpapers||[]),...((b.ownedDecor||{}).wallpapers||[])])],
    floors:[...new Set([...((a.ownedDecor||{}).floors||[]),...((b.ownedDecor||{}).floors||[])])]};
@@ -1294,6 +1318,7 @@ function migrateState(){
    S.audio.ownedTracks=[...(S.audio.ownedTracks||[]),"musicbox"];
  if(!S.ui)S.ui={level:"初級",category:"全部",shopTab:"全部",wordLimit:50,search:""};
  if(!S.stats)S.stats={totalNewLearned:0,bestJump:0,lastSprintEnd:null,daily:null};
+ _syncBestJump(S);
  if(!S.stats.daily)S.stats.daily={date:todayStr(),earned:0,jumpEarned:0,answered:0,newLearned:0,reviewed:0};
  if(S.stats.daily.newLearned==null)S.stats.daily.newLearned=0;
  if(S.stats.daily.reviewed==null)S.stats.daily.reviewed=0;
@@ -2930,6 +2955,9 @@ function updatePowerBar(power,on){
 }
 function updateJumpHUD(){
  if(!J)return;
+ /* persist a new best the moment it happens, not only at settlement:
+    leaving/reloading mid-run must not lose it (energy already saved per jump) */
+ if(J.score>(S.stats.bestJump||0)){S.stats.bestJump=J.score;_syncBestJump(S);save()}
  const score=$("#jump-score"),best=$("#jump-best"),coins=$("#jump-coins"),combo=$("#jump-combo");
  if(score)score.textContent=J.score;
  if(best)best.textContent="最高 "+Math.max(S.stats.bestJump,J.score);
@@ -3274,9 +3302,9 @@ function finalizeJumpRun(opts){
  opts=opts||{};
  if(!J||J.settled)return null;
  J.settled=true;J.active=false;J.qOpen=false;chargeStop();bgmDuck(false);updatePowerBar(0,false);
- const score=J.score,prevBest=S.stats.bestJump;
+ const score=J.score,prevBest=_syncBestJump(S);
  const isRecord=score>prevBest&&score>0;
- if(score>prevBest)S.stats.bestJump=score;
+ if(score>prevBest){S.stats.bestJump=score;_syncBestJump(S)}
  if(!J.recorded&&score>0){
    J.recorded=true;
    S.jumpRecords.push({nick:S.nickname,mascot:S.mascotId,score,date:todayStr(),mode:J.mode});
@@ -4511,7 +4539,7 @@ async function previewMoveImport(){
    檢查通過！這份存檔是：<br>
    暱稱 <b>${esc(data.nickname||"（未設定）")}</b>・小夥伴 ${esc(mascotById(data.mascotId).name)}<br>
    金幣 <b>${data.coins||0}</b>・能量 <b>${data.energy==null?20:data.energy}</b>・精熟 <b>${mastered}</b> 字・家具 <b>${(data.inventory||[]).length}</b> 件（大客廳＋六個房間＋浴室）・
-   單字庫 <b>${data.banks.length}</b> 本・跳一跳最佳 <b>${(data.stats||{}).bestJump||0}</b> 分
+   單字庫 <b>${data.banks.length}</b> 本・跳一跳最佳 <b>${_bestJumpOf(data)}</b> 分
  </div>
  <p class="muted"><b>警告：</b>搬過來以後，這台裝置目前的進度會被這份存檔取代，無法復原。</p>
  <button class="btn danger" style="width:100%" onclick="confirmMoveImport()">我了解，搬到這裡</button>`;
