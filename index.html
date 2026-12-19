@@ -569,6 +569,68 @@ body[data-view="jump"] #view{height:100dvh;display:block}
 .room[data-space="bath"] .rug{background:radial-gradient(ellipse,#bde8ff,#7cc7ee)}
 @media(min-width:900px){.roombar{flex-wrap:wrap;overflow-x:visible}}
 @media(max-width:560px){.doors{top:21%;height:40%}.returndoor{top:19%;height:40%}}
+
+/* ===== Yu feedback: house room >=80% of screen, one compact toolbar row,
+   everything else in floating windows ===== */
+body[data-view="house"] #app{width:100dvw;max-width:none;height:100dvh;padding:0;margin:0}
+body[data-view="house"] .topbar{display:none}
+body[data-view="house"] #view{height:100dvh}
+.house-screen{height:100dvh;display:flex;flex-direction:column;
+ padding-bottom:calc(46px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.house-toolbar{flex:none;display:flex;align-items:center;gap:6px;height:54px;
+ padding:6px 8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+ -webkit-overflow-scrolling:touch;white-space:nowrap}
+.house-toolbar::-webkit-scrollbar{display:none}
+.house-toolbar>*{flex:none}
+.ht-name{font-weight:900;font-size:13.5px;color:var(--pink-d);background:#fff;
+ border:2px solid var(--line);border-radius:999px;padding:0 11px;min-height:40px;
+ display:inline-flex;align-items:center;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.ht-rooms{display:flex;gap:5px;align-items:center}
+.ht-rooms button{border-radius:999px;padding:0 10px;font-weight:900;font-size:13.5px;background:#fff;
+ border:2px solid var(--line);box-shadow:0 2px 0 var(--line);min-height:40px;white-space:nowrap}
+.ht-rooms button.on{background:linear-gradient(180deg,#ff9eb8,#ff7ba9);color:#fff;border-color:#fff;
+ box-shadow:0 3px 0 rgba(232,93,138,.4)}
+.ht-div{width:2px;height:26px;background:var(--line);border-radius:2px}
+.ht-coins{display:inline-flex;align-items:center;gap:5px;background:#fff;border:2px solid #ffe3a3;
+ border-radius:999px;padding:0 11px 0 6px;font-weight:900;font-size:15px;min-height:40px;box-shadow:0 2px 0 #ffe3a3}
+.ht-coins .c{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98a,#ffb703);
+ display:grid;place-items:center;font-size:12px;color:#8a5a00;border:2px solid #f59e0b}
+.ht-tool{display:inline-flex;align-items:center;gap:4px;background:#fff;border:2px solid var(--line);
+ border-radius:999px;padding:0 11px;font-weight:900;font-size:13px;min-height:40px;box-shadow:0 2px 0 var(--line)}
+.house-stage{flex:1;min-height:0;padding:0 8px 8px}
+.house-stage .room{height:100%;width:100%;aspect-ratio:auto;min-height:0;border-radius:22px;isolation:isolate}
+.house-stage .doors{top:11%;height:50%}
+.house-stage .returndoor{top:12%;height:48%}
+.house-toolbar{-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+@media(min-width:900px){.house-toolbar{-webkit-mask-image:none;mask-image:none}}
+.house-stage .room .furn{font-size:clamp(46px,11vmin,78px)}
+.house-stage .housemascot{width:clamp(62px,15%,104px)}
+.house-stage .room.subroom .housemascot{width:clamp(72px,17%,118px)}
+@media(min-width:900px){
+ .house-stage{padding:0 14px 12px}
+ .house-stage .housemascot{width:clamp(84px,8.5%,132px)}
+ .house-stage .room.subroom .housemascot{width:clamp(96px,10%,146px)}
+ .house-stage .doors{top:15%;height:46%}
+}
+/* slim bottom nav while in house so the room stays dominant */
+body[data-view="house"] nav.bottom{padding:2px 8px calc(2px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body[data-view="house"] nav.bottom button{min-height:40px;padding:3px 2px;font-size:12.5px;border-radius:12px;white-space:nowrap}
+body[data-view="house"] nav.bottom button .ni{display:inline;font-size:16px;margin-right:3px}
+/* floating furniture actions above bottom nav */
+#furn-actions .card{position:fixed;left:50%;transform:translateX(-50%);
+ bottom:calc(54px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+ width:min(560px,94dvw);z-index:45;margin:0}
+/* floating house panels: bottom sheet on phone, side floating panel on desktop */
+.sheet-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.sheet-head h2{margin:0;flex:1;font-size:21px}
+.sheet-x{width:42px;height:42px;min-height:42px;border-radius:50%;background:#ffeef5;
+ border:2px solid #ffb3c8;color:#b3124a;font-weight:900;font-size:17px;flex:none}
+.sheet.house-panel{max-height:88dvh}
+.sheet.house-panel .card{margin:0;box-shadow:none}
+@media(min-width:900px){
+ .overlay.house-overlay{justify-content:flex-end;align-items:center;background:rgba(91,67,86,.28)}
+ .sheet.house-panel{width:min(480px,44dvw);max-height:94dvh;border-radius:28px;margin-right:18px}
+}
 </style>
 </head>
 <body>
@@ -1262,7 +1324,7 @@ function openAudioSettings(){
 }
 function musicCardHTML(){
  const a=S.audio;
- return `<div class="card"><h2>🎵 王國背景音樂</h2>
+ return `<div class="card">
   <p class="muted" style="margin-top:0">在首頁和王國裡播放，點試聽可以先聽 5 秒。
   買音樂的金幣一樣靠背單字賺。</p>
   ${BGM_TRACKS.map(t=>{
@@ -2895,29 +2957,78 @@ function itemPrice(it){
  if(it.exam&&activeSprint())p=Math.round(p*.7); /* 段考特惠 */
  return p;
 }
+let HOUSE_PANEL=null;
 function renderHouse(){
+ $("#view").innerHTML=`
+ <div class="house-screen">
+  <div class="house-toolbar" role="toolbar" aria-label="王國工具列">
+   <span class="ht-name" title="${esc(S.kingdomName)}">👑 ${esc(S.kingdomName)}</span>
+   <div class="ht-rooms" role="tablist" aria-label="切換房間">
+    ${SPACES.map(sp=>`<button class="${S.currentRoom===sp.id?"on":""}" data-room="${sp.id}"
+      onclick="setRoom('${sp.id}')">${sp.icon} ${sp.short}</button>`).join("")}
+   </div>
+   <span class="ht-div"></span>
+   <span class="ht-coins" aria-label="金幣 ${S.coins}"><span class="c">★</span>${S.coins}</span>
+   <button class="ht-tool" onclick="openHousePanel('shop')">🛍️ 商店</button>
+   <button class="ht-tool" onclick="openHousePanel('warehouse')">📦 倉庫</button>
+   <button class="ht-tool" onclick="openHousePanel('decor')">🎨 壁紙</button>
+   <button class="ht-tool" onclick="openHousePanel('music')">🎵 音樂</button>
+   <button class="ht-tool" onclick="shareKingdom()">📤 分享</button>
+   <button class="ht-tool" onclick="openHousePanel('settings')">⚙️ 設定</button>
+   <button class="ht-tool" onclick="openHousePanel('help')">❓ 說明</button>
+  </div>
+  <div class="house-stage">
+   ${roomHTML({selected:selectedFurn,wander:true,doors:true,spaceId:S.currentRoom})}
+  </div>
+  <div id="furn-actions">${furnActionsHTML()}</div>
+ </div>`;
+ bindRoomDrag();startHouseMascot();
+ const onBtn=document.querySelector('.ht-rooms button.on');
+ if(onBtn&&onBtn.scrollIntoView)onBtn.scrollIntoView({inline:"center",block:"nearest"});
+ if(HOUSE_PANEL&&document.querySelector("#modal-root .overlay"))openHousePanel(HOUSE_PANEL);
+}
+const HOUSE_PANELS={
+ shop:["🛍️ 家具商店",houseShopHTML],
+ warehouse:["📦 倉庫",houseWarehouseHTML],
+ decor:["🎨 壁紙與地板",houseDecorHTML],
+ music:["🎵 王國背景音樂",()=>musicCardHTML()],
+ settings:["⚙️ 設定",houseSettingsHTML],
+ help:["❓ 王國說明",houseHelpHTML],
+};
+function openHousePanel(id){
+ const p=HOUSE_PANELS[id];if(!p)return;
+ HOUSE_PANEL=id;
+ openSheet(`<div class="sheet-head"><h2>${p[0]}</h2>
+   <button class="sheet-x" aria-label="關閉" onclick="closeSheet()">✕</button></div>${p[1]()}`,
+   false,"house-panel");
+}
+function houseShopHTML(){
  const seasonLeft=daysBetween(todayStr(),SEASON_END);
- const warehouse=S.inventory.filter(i=>!i.placed);
  const tabs=["全部","小物","家具","限定","段考"];
  const items=CATALOG.filter(it=>S.ui.shopTab==="全部"||it.tier===S.ui.shopTab);
- $("#view").innerHTML=`
- <h1 class="game-title" style="font-size:34px">我的王國</h1>
- <div class="row" style="margin-bottom:8px">
-   <input type="text" id="kingdom-name" value="${esc(S.kingdomName)}" style="flex:1;min-width:110px;width:auto" aria-label="王國名稱">
-   <button class="btn" onclick="saveKingdomName()">儲存名稱</button>
-   <button class="btn primary" onclick="shareKingdom()">📤 分享我的王國</button>
- </div>
- <div class="roombar" role="tablist" aria-label="切換房間">
-   ${SPACES.map(sp=>`<button class="${S.currentRoom===sp.id?"on":""}" onclick="setRoom('${sp.id}')">${sp.icon} ${sp.name}</button>`).join("")}
- </div>
- <div class="house-layout"><div class="house-main">
- ${roomHTML({selected:selectedFurn,wander:true,doors:true,spaceId:S.currentRoom})}
- <p class="muted" style="text-align:center">現在在<b>${spaceById(S.currentRoom).name}</b>。${S.currentRoom==="living"?"點牆上的門可以去每個小夥伴的房間和浴室，":"點左邊的門回大客廳，"}小夥伴們會自己在家裡走來走去、串門子，點一下他們可以餵食和陪玩。拖曳家具移動位置，點一下家具可以收起、維修或賣掉。</p>
- <div id="furn-actions">${furnActionsHTML()}</div>
- ${musicCardHTML()}
- </div><div class="house-side">
- <div class="card">
-   <h2>倉庫（${warehouse.length} 件）</h2>
+ return `
+   <p class="muted" style="margin-top:0">買下的家具會直接擺進<b>${spaceById(S.currentRoom).name}</b>，收回倉庫後可以再擺到別的房間。目前金幣 <b>${S.coins}</b>。</p>
+   <div class="chips">${tabs.map(t=>`<button class="chip ${S.ui.shopTab===t?"on":""}"
+     onclick="S.ui.shopTab='${t}';save();openHousePanel('shop')">${t==="限定"?"🎄 聖誕跨年限定":t==="段考"?"✏️ 段考加油":t}</button>`).join("")}</div>
+   ${S.ui.shopTab==="限定"||S.ui.shopTab==="全部"?`<p class="muted">🎄 聖誕跨年限定到 ${SEASON_END}，${seasonLeft>=0?`還剩 ${seasonLeft} 天`:"已下架"}，下架後不能再買，買到的會保留收藏。</p>`:""}
+   ${activeSprint()?`<p><span class="badge red">段考衝刺特惠</span> 段考加油道具 7 折中！</p>`:""}
+   <div class="grid">
+   ${items.map(it=>{
+     const price=itemPrice(it),expired=it.seasonal&&todayStr()>SEASON_END;
+     const reqOk=!it.reqNew||learnedCount()>=it.reqNew;
+     return `<div class="shopitem"><div class="em">${it.em}</div><div class="nm">${it.name}</div>
+      <div>${it.seasonal?`<span class="badge red">限定</span>`:""}${it.consumable?`<span class="badge gold">消耗品 ${it.consumable} 天</span>`:""}
+      ${it.exam&&activeSprint()?`<span class="badge red">特惠</span>`:""}</div>
+      <div style="font-weight:900;margin:5px 0">${expired?"已下架":price+" 金幣"+(price!==it.price?` <s class="muted">${it.price}</s>`:"")}</div>
+      ${it.reqNew?`<div class="muted small">需累積學會 ${it.reqNew} 個新字（目前 ${learnedCount()}）</div>`:""}
+      <button class="btn primary" ${expired||!reqOk?"disabled":""} onclick="buyItem('${it.id}')">${expired?"下架了":reqOk?"購買":"新字不足"}</button>
+     </div>`}).join("")}
+   </div>`;
+}
+function houseWarehouseHTML(){
+ const warehouse=S.inventory.filter(i=>!i.placed);
+ return `
+   <p class="muted" style="margin-top:0">倉庫裡有 ${warehouse.length} 件。擺出去會放進<b>${spaceById(S.currentRoom).name}</b>，視窗會自動關閉讓你看房間、拖曳位置。</p>
    ${warehouse.length?`<div class="grid">${warehouse.map(i=>{const it=itemById(i.itemId);return`
      <div class="shopitem"><div class="em">${it.em}</div><div class="nm">${it.name}</div>
      <div class="muted small">磨損 ${wearOf(i)}%・回收 ${sellValue(i)} 金幣</div>
@@ -2925,11 +3036,11 @@ function renderHouse(){
      :`<p class="muted">倉庫是空的，去商店買家具吧。</p>`}
    ${S.wishlist.length?`<h3>願望清單（套用分享佈置缺的家具）</h3>
      <p class="muted">${S.wishlist.map(id=>{const it=itemById(id);return it?it.em+" "+it.name+"（"+itemPrice(it)+" 金幣）":""}).join("、")}<br>
-     合計還需要 ${S.wishlist.reduce((s,id)=>{const it=itemById(id);return s+(it?itemPrice(it):0)},0)} 金幣，背單字賺錢慢慢買齊。</p>`:""}
- </div>
- <div class="card">
-   <h2>壁紙與地板（${spaceById(S.currentRoom).name}）</h2>
-   <p class="muted" style="margin-top:0">買下款式後可以套用到任何房間，每個房間各自保存。</p>
+     合計還需要 ${S.wishlist.reduce((s,id)=>{const it=itemById(id);return s+(it?itemPrice(it):0)},0)} 金幣，背單字賺錢慢慢買齊。</p>`:""}`;
+}
+function houseDecorHTML(){
+ return `
+   <p class="muted" style="margin-top:0">現在套用在<b>${spaceById(S.currentRoom).name}</b>。買下款式後可以套用到任何房間，每個房間各自保存。目前金幣 <b>${S.coins}</b>。</p>
    <h3>壁紙</h3>
    <div class="decorgrid">${WALLPAPERS.map(w=>{
      const owned=S.ownedDecor.wallpapers.includes(w.id);
@@ -2947,40 +3058,35 @@ function renderHouse(){
        <div class="swatch" style="background:${f.css||spaceById(S.currentRoom).floor}"></div>
        <div class="nm">${f.name}</div>
        <div class="muted small">${on?"使用中":owned?"已擁有，點我套用":f.price+" 金幣"}</div></button>`}).join("")}
+   </div>`;
+}
+function houseSettingsHTML(){
+ return `
+   <label class="f">王國名稱</label>
+   <div class="row">
+     <input type="text" id="kingdom-name" value="${esc(S.kingdomName)}" style="flex:1;min-width:110px;width:auto" aria-label="王國名稱">
+     <button class="btn primary" onclick="saveKingdomName()">儲存名稱</button>
    </div>
- </div>
- <div class="card">
-   <h2>家具商店</h2>
-   <p class="muted" style="margin-top:0">買下的家具會直接擺進<b>${spaceById(S.currentRoom).name}</b>，收回倉庫後可以再擺到別的房間。</p>
-   <div class="chips">${tabs.map(t=>`<button class="chip ${S.ui.shopTab===t?"on":""}"
-     onclick="S.ui.shopTab='${t}';save();render()">${t==="限定"?"🎄 聖誕跨年限定":t==="段考"?"✏️ 段考加油":t}</button>`).join("")}</div>
-   ${S.ui.shopTab==="限定"||S.ui.shopTab==="全部"?`<p class="muted">🎄 聖誕跨年限定到 ${SEASON_END}，${seasonLeft>=0?`還剩 ${seasonLeft} 天`:"已下架"}，下架後不能再買，買到的會保留收藏。</p>`:""}
-   ${activeSprint()?`<p><span class="badge red">段考衝刺特惠</span> 段考加油道具 7 折中！</p>`:""}
-   <div class="grid">
-   ${items.map(it=>{
-     const price=itemPrice(it),expired=it.seasonal&&todayStr()>SEASON_END;
-     const reqOk=!it.reqNew||learnedCount()>=it.reqNew;
-     return `<div class="shopitem"><div class="em">${it.em}</div><div class="nm">${it.name}</div>
-      <div>${it.seasonal?`<span class="badge red">限定</span>`:""}${it.consumable?`<span class="badge gold">消耗品 ${it.consumable} 天</span>`:""}
-      ${it.exam&&activeSprint()?`<span class="badge red">特惠</span>`:""}</div>
-      <div style="font-weight:900;margin:5px 0">${expired?"已下架":price+" 金幣"+(price!==it.price?` <s class="muted">${it.price}</s>`:"")}</div>
-      ${it.reqNew?`<div class="muted small">需累積學會 ${it.reqNew} 個新字（目前 ${learnedCount()}）</div>`:""}
-      <button class="btn primary" ${expired||!reqOk?"disabled":""} onclick="buyItem('${it.id}')">${expired?"下架了":reqOk?"購買":"新字不足"}</button>
-     </div>`}).join("")}
+   <label class="f">聲音</label>
+   <div class="row">
+     <button class="btn" onclick="toggleMute()">${S.audio.muted?"🔇 已靜音，點我開啟":"🔊 音效開啟中，點我靜音"}</button>
+     <button class="btn" onclick="openAudioSettings()">🎵 音量設定</button>
    </div>
- </div>
- <div class="card">
-   <h2>參觀朋友的王國</h2>
-   <p class="muted">貼上朋友的裝飾分享碼，唯讀參觀他的佈置，不會覆蓋你的房子。套用範本只會擺你已擁有的家具，缺的列入願望清單。</p>
-   <textarea id="share-code-in" placeholder="貼上分享碼（TTWK1.…）" style="min-height:70px"></textarea>
-   <button class="btn sky" style="margin-top:8px" onclick="importShareCode()">預覽參觀</button>
- </div>
- </div></div>`;
- bindRoomDrag();startHouseMascot();
+   <label class="f">目前單字庫</label>
+   <button class="btn" onclick="closeSheet();go('words')">📚 ${esc(bank().name)}，點我切換</button>`;
+}
+function houseHelpHTML(){
+ return `
+   <p class="muted" style="font-size:15px">現在在<b>${spaceById(S.currentRoom).name}</b>。${S.currentRoom==="living"?"點牆上的門可以去每個小夥伴的房間和浴室，":"點左邊的門回大客廳，"}也可以用上面一排小按鈕切換房間。</p>
+   <p class="muted" style="font-size:15px">小夥伴們會自己在家裡走來走去、串門子，點一下他們可以餵食和陪玩，也可以選他陪你跳一跳。</p>
+   <p class="muted" style="font-size:15px">拖曳家具移動位置，點一下家具會跳出小視窗，可以收回倉庫、維修或賣掉。</p>
+   <p class="muted" style="font-size:15px">商店、倉庫、壁紙、音樂、分享都在上面一排按鈕裡，點開是浮動視窗，看完按 ✕ 或點視窗外就關閉，房間會回到全畫面。</p>
+   <p class="muted" style="font-size:15px">背單字集能量、跳一跳賺金幣，金幣拿來買家具慢慢裝飾八個空間。</p>`;
 }
 function saveKingdomName(){
- const v=$("#kingdom-name").value.trim();
- if(v){S.kingdomName=v;save();toast("王國名稱儲存了")} 
+ const el=$("#kingdom-name");if(!el)return;
+ const v=el.value.trim();
+ if(v){S.kingdomName=v;save();toast("王國名稱儲存了");render()}
 }
 function furnActionsHTML(){
  const inst=S.inventory.find(i=>i.uid===selectedFurn);
@@ -3215,7 +3321,7 @@ function buyDecor(kind,id){
  const item=list.find(x=>x.id===id);if(!item)return;
  const apply=()=>{
    if(!ownedList.includes(id))ownedList.push(id);
-   S.rooms[S.currentRoom][kind]=id;save();sfx("place");render();
+   S.rooms[S.currentRoom][kind]=id;save();sfx("place");closeSheet();render();
    toast(spaceById(S.currentRoom).name+"換上「"+item.name+"」了");
  };
  if(ownedList.includes(id)){apply();return}
@@ -3248,7 +3354,7 @@ function bindRoomDrag(){
  });
 }
 function placeItem(uidv){const i=S.inventory.find(x=>x.uid===uidv);if(!i)return;
- i.placed=true;i.room=S.currentRoom;i.x=30+Math.random()*40;i.y=72+Math.random()*14;selectedFurn=uidv;save();sfx("place");render();toast("擺到"+spaceById(S.currentRoom).name+"了，拖曳可以移動")}
+ i.placed=true;i.room=S.currentRoom;i.x=30+Math.random()*40;i.y=72+Math.random()*14;selectedFurn=uidv;save();sfx("place");closeSheet();render();toast("擺到"+spaceById(S.currentRoom).name+"了，拖曳可以移動")}
 function unplaceItem(uidv){const i=S.inventory.find(x=>x.uid===uidv);if(i){i.placed=false;i.room=null}selectedFurn=null;save();sfx("remove");render();toast("收回倉庫了，可以再擺到別的房間")}
 function repairItem(uidv){
  const i=S.inventory.find(x=>x.uid===uidv),it=itemById(i.itemId);
@@ -3280,7 +3386,7 @@ function buyItem(id){
      boughtAt:todayStr(),wearBase:0};
    S.inventory.push(inst);selectedFurn=inst.uid;
    S.wishlist=S.wishlist.filter(x=>x!==id);
-   save();render();toast(`買到${it.name}了！`);
+   save();closeSheet();render();toast(`買到${it.name}了！拖曳可以移動位置`);
  });
 }
 /* ---- share ---- */
@@ -3341,11 +3447,11 @@ function drawShareCard(){
  return cv;
 }
 function shareKingdom(){
- saveKingdomName();
  const code=shareCode();
  const cv=drawShareCard();
  const imgUrl=cv.toDataURL("image/png");
- openSheet(`<h2>分享我的王國</h2>
+ openSheet(`<div class="sheet-head"><h2>📤 分享我的王國</h2>
+   <button class="sheet-x" aria-label="關閉" onclick="closeSheet()">✕</button></div>
   <img class="shareimg" src="${imgUrl}" alt="王國分享圖卡預覽">
   <p class="muted">圖卡分享的是<b>${spaceById(S.currentRoom).name}</b>；裝飾分享碼包含大客廳、六個房間和浴室的全部佈置。分享內容只有裝飾佈置、王國名稱與精通字數，<b>不含單字庫、學習紀錄、金幣或考試日期</b>。</p>
   <div class="row">
@@ -3355,7 +3461,13 @@ function shareKingdom(){
   <h3>裝飾分享碼</h3>
   <code class="sharecode" id="share-code-out">${code}</code>
   <button class="btn mint" style="margin-top:8px" onclick="copyShareCode()">複製分享碼</button>
-  <button class="btn" onclick="closeSheet()">關閉</button>`);
+  <h3>參觀朋友的王國</h3>
+  <p class="muted">貼上朋友的裝飾分享碼，唯讀參觀他的佈置，不會覆蓋你的房子。套用範本只會擺你已擁有的家具，缺的列入願望清單。</p>
+  <textarea id="share-code-in" placeholder="貼上分享碼（TTWK1.…）" style="min-height:70px"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button class="btn sky" onclick="importShareCode()">預覽參觀</button>
+    <button class="btn" onclick="closeSheet()">關閉</button>
+  </div>`,false,"house-panel");
 }
 async function shareCardFile(){
  const cv=drawShareCard();
@@ -3745,12 +3857,14 @@ function confirmMoveImport(){
 
 /* ============ modal helpers ============ */
 let sheetLocked=false;
-function openSheet(html,lock){
+function openSheet(html,lock,cls){
  sheetLocked=!!lock;
- $("#modal-root").innerHTML=`<div class="overlay" ${lock?"":'onclick="if(event.target===this)closeSheet()"'}>
-   <div class="sheet">${html}</div></div>`;
+ if(cls!=="house-panel"&&typeof HOUSE_PANEL!=="undefined")HOUSE_PANEL=null;
+ $("#modal-root").innerHTML=`<div class="overlay ${cls==="house-panel"?"house-overlay":""}" ${lock?"":'onclick="if(event.target===this)closeSheet()"'}>
+   <div class="sheet ${cls||""}">${html}</div></div>`;
 }
-function closeSheet(){$("#modal-root").innerHTML="";sheetLocked=false}
+function closeSheet(){$("#modal-root").innerHTML="";sheetLocked=false;
+ if(typeof HOUSE_PANEL!=="undefined")HOUSE_PANEL=null}
 let confirmCb=null;
 function confirmModal(title,body,cb,okLabel){
  confirmCb=cb;
