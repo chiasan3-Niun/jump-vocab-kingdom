@@ -655,10 +655,20 @@ body[data-view="house"] #view{height:100dvh}
 body[data-view="house"] nav.bottom{padding:2px 8px calc(2px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 body[data-view="house"] nav.bottom button{min-height:40px;padding:3px 2px;font-size:12.5px;border-radius:12px;white-space:nowrap}
 body[data-view="house"] nav.bottom button .ni{display:inline;font-size:16px;margin-right:3px}
-/* floating furniture actions above bottom nav */
-#furn-actions .card{position:fixed;left:50%;transform:translateX(-50%);
+/* slim furniture bar above bottom nav — one row, never covers the floor */
+.furn-bar{position:fixed;left:50%;transform:translateX(-50%);
  bottom:calc(54px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
- width:min(560px,94dvw);z-index:45;margin:0}
+ width:min(560px,calc(100dvw - 16px));z-index:45;margin:0;
+ display:flex;align-items:center;gap:6px;padding:6px 8px;
+ background:rgba(255,255,255,.96);border:2px solid #ffd3e2;border-radius:999px;
+ box-shadow:0 8px 22px rgba(91,67,86,.22)}
+.furn-bar .fb-name{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.furn-bar .fb-wear{white-space:nowrap}
+.furn-bar .btn{min-height:38px;padding:6px 11px;font-size:14px;white-space:nowrap;flex:none}
+.furn-bar .fb-x{width:38px;height:38px;min-height:38px;border-radius:50%;flex:none;
+ background:#ffeef5;border:2px solid #ffb3c8;color:#b3124a;font-weight:900;font-size:15px}
+.house-screen.has-furn-bar .buy-furn-btn{
+ bottom:calc(116px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 /* floating house panels: bottom sheet on phone, side floating panel on desktop */
 .sheet-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .sheet-head h2{margin:0;flex:1;font-size:21px}
@@ -3645,7 +3655,7 @@ function itemPrice(it){
 let HOUSE_PANEL=null;
 function renderHouse(){
  $("#view").innerHTML=`
- <div class="house-screen">
+ <div class="house-screen ${selectedFurn?"has-furn-bar":""}">
   <div class="house-toolbar" role="toolbar" aria-label="王國工具列">
    <span class="ht-name" title="${esc(S.kingdomName)}">👑 ${esc(S.kingdomName)}</span>
    <div class="ht-rooms" role="tablist" aria-label="切換房間">
@@ -3765,7 +3775,7 @@ function houseHelpHTML(){
  return `
    <p class="muted" style="font-size:15px">現在在<b>${spaceById(S.currentRoom).name}</b>。${S.currentRoom==="living"?"點牆上的門可以去每個小夥伴的房間和浴室，":"點左邊的門回大客廳，"}也可以用上面一排小按鈕切換房間。</p>
    <p class="muted" style="font-size:15px">小夥伴們會自己在家裡走來走去、串門子，點一下他們可以餵食和陪玩，也可以選他陪你跳一跳。</p>
-   <p class="muted" style="font-size:15px">拖曳家具移動位置，點一下家具會跳出小視窗，可以收回倉庫、維修或賣掉。</p>
+   <p class="muted" style="font-size:15px">拖曳家具移動位置，點一下家具下方會出現一條小工具列，可以收回倉庫、維修或賣掉，按 ✕ 或點地板就關閉。</p>
    <p class="muted" style="font-size:15px">買家具點右下角粉紅色「🛒 買家具」大按鈕；倉庫、壁紙、音樂、分享在上面一排按鈕裡，點開是浮動視窗，看完按 ✕ 或點視窗外就關閉，房間會回到全畫面。</p>
    <p class="muted" style="font-size:15px">背單字集能量、跳一跳賺金幣，金幣拿來買家具慢慢裝飾八個空間。</p>`;
 }
@@ -3778,16 +3788,22 @@ function furnActionsHTML(){
  const inst=S.inventory.find(i=>i.uid===selectedFurn);
  if(!inst)return"";
  const it=itemById(inst.itemId),wear=wearOf(inst);
- return `<div class="card"><div class="row"><span style="font-size:34px">${it.em}</span>
-  <div style="flex:1"><b>${it.name}</b> <span class="badge sky">${spaceById(inst.room||"living").name}</span><div class="muted small">磨損 ${wear}%${wear>=100&&it.consumable?"・已枯萎／用完":wear>=60?"・看起來舊舊的":""}
-  ・現在賣 ${sellValue(inst)} 金幣（買價 ${it.price}，折舊回收）</div>
-  <div class="progress" style="margin-top:5px"><i style="width:${wear}%"></i></div></div></div>
-  <div class="row" style="margin-top:10px">
-    <button class="btn" onclick="unplaceItem('${inst.uid}')">收回倉庫</button>
-    ${wear>0?`<button class="btn mint" onclick="repairItem('${inst.uid}')">維修（${Math.max(5,Math.round(it.price*.2))} 金幣）</button>`:""}
-    <button class="btn danger" onclick="sellItem('${inst.uid}')">賣掉 +${sellValue(inst)} 金幣</button>
-    <button class="btn" onclick="selectedFurn=null;render()">取消選取</button>
-  </div></div>`;
+ return `<div class="furn-bar" role="toolbar" aria-label="${esc(it.name)}操作">
+  <span style="font-size:24px;flex:none">${it.em}</span>
+  <span class="fb-name">${esc(it.name)}</span>
+  <span class="muted small fb-wear">磨損 ${wear}%</span>
+  <span style="flex:1"></span>
+  <button class="btn" onclick="unplaceItem('${inst.uid}')">收回</button>
+  ${wear>0?`<button class="btn mint" onclick="repairItem('${inst.uid}')">維修</button>`:""}
+  <button class="btn danger" onclick="sellItem('${inst.uid}')">賣掉 +${sellValue(inst)}</button>
+  <button class="fb-x" aria-label="關閉" onclick="closeFurnBar()">✕</button>
+ </div>`;
+}
+function closeFurnBar(){
+ selectedFurn=null;
+ const fa=document.querySelector("#furn-actions");if(fa)fa.innerHTML="";
+ const hs=document.querySelector(".house-screen");if(hs)hs.classList.remove("has-furn-bar");
+ document.querySelectorAll(".furn.sel").forEach(e=>e.classList.remove("sel"));
 }
 
 /* ===== lively house mascots: all six wander the multi-room home ===== */
@@ -4028,14 +4044,22 @@ function buyDecor(kind,id){
 function bindRoomDrag(){
  const room=$("#room");if(!room)return;
  const stage=room.querySelector(".iso-stage")||room;
+ /* tap empty floor closes the slim furniture bar */
+ room.addEventListener("pointerdown",e=>{
+   if(!selectedFurn)return;
+   if(e.target.closest(".furn,.housemascot,.door,.returndoor,button"))return;
+   closeFurnBar();
+ });
  room.querySelectorAll(".furn").forEach(el=>{
    el.addEventListener("pointerdown",e=>{
      e.preventDefault();
      const uidv=el.dataset.uid,inst=S.inventory.find(i=>i.uid===uidv);
-     selectedFurn=uidv;
+     if(!inst)return;
+     const startX=e.clientX,startY=e.clientY;
      let moved=false;window._draggingFurn=true;
      const move=ev=>{
-       moved=true;
+       if(!moved&&Math.hypot(ev.clientX-startX,ev.clientY-startY)<7)return;
+       if(!moved){moved=true;closeFurnBar()} /* dragging auto-closes the bar */
        const rect=stage.getBoundingClientRect();
        const sx=(ev.clientX-rect.left)/rect.width*GEO.W;
        const sy=(ev.clientY-rect.top)/rect.height*GEO.H;
@@ -4046,14 +4070,17 @@ function bindRoomDrag(){
        sfx("tick");
      };
      const up=()=>{window._draggingFurn=false;document.removeEventListener("pointermove",move);
-       document.removeEventListener("pointerup",up);save();if(moved)sfx("place");render()};
+       document.removeEventListener("pointerup",up);document.removeEventListener("pointercancel",up);
+       if(moved){save();sfx("place");render()}
+       else{selectedFurn=uidv;sfx("pop");render()}}; /* plain tap selects -> slim bar */
      document.addEventListener("pointermove",move);
      document.addEventListener("pointerup",up);
+     document.addEventListener("pointercancel",up);
    });
  });
 }
 function placeItem(uidv){const i=S.inventory.find(x=>x.uid===uidv);if(!i)return;
- i.placed=true;i.room=S.currentRoom;i.x=30+Math.random()*40;i.y=72+Math.random()*14;selectedFurn=uidv;save();sfx("place");closeSheet();render();toast("擺到"+spaceById(S.currentRoom).name+"了，拖曳可以移動")}
+ i.placed=true;i.room=S.currentRoom;i.x=30+Math.random()*40;i.y=72+Math.random()*14;selectedFurn=null;save();sfx("place");closeSheet();render();toast("擺到"+spaceById(S.currentRoom).name+"了，拖曳可以移動")}
 function unplaceItem(uidv){const i=S.inventory.find(x=>x.uid===uidv);if(i){i.placed=false;i.room=null}selectedFurn=null;save();sfx("remove");render();toast("收回倉庫了，可以再擺到別的房間")}
 function repairItem(uidv){
  const i=S.inventory.find(x=>x.uid===uidv),it=itemById(i.itemId);
@@ -4084,7 +4111,7 @@ function buyItem(id){
    S.coins-=price;sfx("buy");
    const inst={uid:uid(),itemId:id,placed:true,room:S.currentRoom,x:30+Math.random()*40,y:72+Math.random()*14,
      boughtAt:todayStr(),wearBase:0};
-   S.inventory.push(inst);selectedFurn=inst.uid;
+   S.inventory.push(inst);selectedFurn=null;
    S.wishlist=S.wishlist.filter(x=>x!==id);
    save();closeSheet();render();toast(`買到${it.name}了！拖曳可以移動位置`);
  },"確認購買");
