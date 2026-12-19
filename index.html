@@ -631,6 +631,100 @@ body[data-view="house"] nav.bottom button .ni{display:inline;font-size:16px;marg
  .overlay.house-overlay{justify-content:flex-end;align-items:center;background:rgba(91,67,86,.28)}
  .sheet.house-panel{width:min(480px,44dvw);max-height:94dvh;border-radius:28px;margin-right:18px}
 }
+
+/* ===== Yu feedback: natural door proportions + decorated wall =====
+   Doors keep a real door aspect ratio and sit on the floor line; the extra
+   wall height is filled with decor, the extra room height with floor. */
+.room .doors{top:auto;bottom:38%;height:auto;align-items:flex-end;justify-content:center}
+.room .door{aspect-ratio:1/2.4;max-width:132px;height:auto}
+.room .returndoor{top:auto;bottom:38%;height:auto;aspect-ratio:1/2.4;
+ width:clamp(64px,15%,132px);min-width:0}
+.room .door .dwin{margin-top:14%}
+.room .door .ddeco{margin-top:10%}
+.room .door .knob{top:54%}
+.room .returndoor .dico{margin-top:18%}
+.room .door:before,.room .returndoor:before{content:"";position:absolute;left:15%;right:15%;
+ bottom:7%;height:32%;border:3px solid rgba(255,255,255,.6);border-radius:12px;pointer-events:none}
+.room[data-space="bath"] .wd-shelf-a{left:27%;top:37%}
+.room[data-space="bath"] .wd-frame-a{left:7%;top:15%}
+.room.subroom .wd-frame-b{right:11%;top:39%}
+.room .window{height:auto;aspect-ratio:1/1.12;max-width:230px;top:10%;
+ background:linear-gradient(90deg,rgba(255,158,184,.85) 0 12%,transparent 12% 88%,rgba(255,158,184,.85) 88%),
+  linear-gradient(180deg,#bde8ff,#e8f9ff)}
+.house-stage .room .floor{height:44%}
+.house-stage .room .wallpaper{inset:0 0 44% 0}
+.house-stage .doors{top:auto;bottom:44%;height:auto}
+.house-stage .returndoor{top:auto;bottom:44%;height:auto}
+.house-stage .room .rug{bottom:9%;height:17%}
+.walldecor{position:absolute;inset:0;pointer-events:none;z-index:1}
+.wd-garland{position:absolute;top:0;left:1%;right:1%;height:clamp(30px,6%,48px)}
+.wd-garland svg{width:100%;height:100%;display:block}
+.wd-sign{position:absolute;top:8.5%;left:50%;transform:translateX(-50%);
+ background:#fff7e8;border:3px solid #f2c491;border-radius:12px;padding:2px 16px;
+ font-weight:900;color:#92600a;font-size:clamp(13px,2.2vmin,18px);white-space:nowrap;
+ box-shadow:0 3px 0 rgba(146,96,10,.25)}
+.wd-clock{position:absolute;left:6%;top:16%;width:clamp(44px,9%,76px);aspect-ratio:1;
+ border-radius:50%;background:#fff;border:5px solid #ffb3c8;
+ box-shadow:0 4px 0 rgba(232,93,138,.25)}
+.wd-clock i{position:absolute;left:50%;bottom:50%;width:4px;border-radius:3px;
+ background:#8f0f3e;transform-origin:50% 100%}
+.wd-clock .hh{height:26%;transform:translateX(-50%) rotate(-50deg)}
+.wd-clock .mh{height:38%;transform:translateX(-50%) rotate(55deg);background:#e56b9a}
+.wd-clock:after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;
+ border-radius:50%;background:#ffb703;transform:translate(-50%,-50%)}
+.wd-frame{position:absolute;width:clamp(54px,13%,112px);aspect-ratio:1/.84;
+ background:#fffdf7;border:5px solid #f2c491;border-radius:10px;
+ box-shadow:0 4px 0 rgba(146,96,10,.22);display:grid;place-items:center;
+ font-size:clamp(26px,5vmin,44px);line-height:1}
+.wd-frame svg{width:80%;height:auto;display:block}
+.wd-frame-a{left:23%;top:15%}
+.wd-frame-b{right:23%;top:15%}
+.wd-shelf{position:absolute;width:clamp(96px,21%,196px);height:9px;border-radius:5px;
+ background:linear-gradient(180deg,#e5ab6d,#c97f3d);box-shadow:0 4px 0 rgba(146,96,10,.25)}
+.wd-shelf span{position:absolute;bottom:7px;left:0;right:0;text-align:center;
+ font-size:clamp(24px,4.6vmin,40px);line-height:1;letter-spacing:4px}
+.wd-shelf-a{left:4%;top:34%}
+.wd-shelf-b{right:4%;top:32%}
+.wd-lamp{position:absolute;top:25%;font-size:clamp(24px,4.4vmin,38px);line-height:1;
+ filter:drop-shadow(0 0 12px rgba(255,214,120,.95))}
+.wd-lamp-a{left:1.5%}.wd-lamp-b{right:1.5%}
+.wd-window{display:none;position:absolute;top:10%;width:clamp(96px,10.5%,152px);
+ aspect-ratio:1/1.18;border:6px solid #fff;border-radius:16px;
+ box-shadow:inset 0 0 0 3px #ffd6e4,0 4px 0 rgba(91,67,86,.14);
+ background:linear-gradient(90deg,rgba(255,158,184,.9) 0 14%,transparent 14% 86%,rgba(255,158,184,.9) 86%),
+  linear-gradient(180deg,#a8ddff,#e8f9ff)}
+.wd-window:after{content:"☁️";position:absolute;top:10%;left:30%;font-size:26px}
+.wd-window-a{left:2.2%}.wd-window-b{right:2.2%}
+/* sub-room decor placement */
+.room.subroom .wd-frame-a{left:30%;top:14%}
+.room.subroom .wd-shelf-b{right:30%;top:36%}
+.room.subroom .wd-clock{left:24%;top:32%}
+/* bathroom decor */
+.wd-mirror{position:absolute;left:50%;top:11%;transform:translateX(-50%);
+ width:clamp(76px,17%,152px);aspect-ratio:1/1.22;border-radius:50%;
+ border:6px solid #fff;box-shadow:inset 0 0 0 3px #bde2f7,0 4px 0 rgba(91,67,86,.15);
+ background:linear-gradient(135deg,#e8f9ff 0 42%,#bde8ff 42% 58%,#e8f9ff 58%)}
+.wd-towel{position:absolute;right:9%;top:30%;width:clamp(40px,8%,68px);aspect-ratio:1/1.5;
+ background:repeating-linear-gradient(180deg,#ffd9e7 0 14px,#ffb3c8 14px 28px);
+ border:3px solid #fff;border-radius:6px 6px 12px 12px;box-shadow:0 4px 0 rgba(91,67,86,.14)}
+.wd-towel:before{content:"";position:absolute;top:-10px;left:-14%;right:-14%;height:7px;
+ border-radius:4px;background:#c9a86a}
+.wd-bubbles{position:absolute;top:7%;left:6%;font-size:clamp(20px,4vmin,32px);letter-spacing:8px}
+@media(min-width:900px){
+ /* desktop: doors are capped-width and centred, so decor lives in the
+    side wall zones and above the door plates */
+ .wd-window{display:block}
+ .wd-clock{left:4.2%;top:37%}
+ .wd-frame-a{display:none}
+ .wd-frame-b{right:3.6%;top:37%}
+ .wd-shelf-a{left:2%;top:53%}
+ .wd-shelf-b{right:2%;top:53%}
+ .wd-lamp-a{left:12.5%;top:12%}
+ .wd-lamp-b{right:12.5%;top:12%}
+ .room.subroom .wd-clock{left:34%;top:13%}
+ .room.subroom .wd-frame-a{display:grid;left:46%;top:12%}
+ .room.subroom .wd-shelf-b{right:34%;top:40%}
+}
 </style>
 </head>
 <body>
@@ -1378,6 +1472,44 @@ function roomDecorCSS(spaceId,kind,roomsOverride){
  const f=FLOORS.find(x=>x.id===conf.floor);
  return (f&&f.css)||sp.floor;
 }
+function garlandSVG(){
+ const cols=["#ff8fab","#ffd166","#7cc7ee","#95d5b2","#c3a6e8"];
+ let flags="";
+ for(let i=0;i<14;i++){
+   const x=14+i*42,y=8+Math.sin(i/13*Math.PI)*16;
+   flags+=`<polygon points="${x},${y} ${x+30},${y+2} ${x+15},${y+26}" fill="${cols[i%5]}"/>`;
+ }
+ return `<svg viewBox="0 0 600 48" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M0 4 Q300 44 600 4" fill="none" stroke="#e56b9a" stroke-width="3"/>${flags}</svg>`;
+}
+function wallDecorHTML(spaceId){
+ const sp=spaceById(spaceId);
+ const garland=`<div class="wd-garland">${garlandSVG()}</div>`;
+ if(spaceId==="bath"){
+   return `<div class="walldecor"><div class="wd-bubbles">🫧 🫧</div>
+    <div class="wd-mirror"></div><div class="wd-towel"></div>
+    <div class="wd-frame wd-frame-a">🦆</div>
+    <div class="wd-shelf wd-shelf-a"><span>🧴🪥</span></div>
+    <div class="wd-lamp wd-lamp-b">💡</div></div>`;
+ }
+ if(sp.owner){
+   return `<div class="walldecor">${garland}
+    <div class="wd-frame wd-frame-a">${mascotSVG(sp.owner)}</div>
+    <div class="wd-frame wd-frame-b">${sp.deco}</div>
+    <div class="wd-clock"><i class="hh"></i><i class="mh"></i></div>
+    <div class="wd-shelf wd-shelf-b"><span>${sp.deco}📚🪴</span></div>
+    <div class="wd-lamp wd-lamp-a">💡</div></div>`;
+ }
+ return `<div class="walldecor">${garland}
+  <div class="wd-sign">👑 ${esc(S.kingdomName)}</div>
+  <div class="wd-window wd-window-a"></div><div class="wd-window wd-window-b"></div>
+  <div class="wd-clock"><i class="hh"></i><i class="mh"></i></div>
+  <div class="wd-frame wd-frame-a">🌈</div>
+  <div class="wd-frame wd-frame-b">${mascotSVG("cat")}</div>
+  <div class="wd-shelf wd-shelf-a"><span>📚🪴</span></div>
+  <div class="wd-shelf wd-shelf-b"><span>🪴🧸📚</span></div>
+  <div class="wd-lamp wd-lamp-a">💡</div><div class="wd-lamp wd-lamp-b">💡</div></div>`;
+}
 function roomHTML(opts){
  opts=opts||{};
  const spaceId=opts.spaceId||S.currentRoom||"living";
@@ -1406,17 +1538,13 @@ function roomHTML(opts){
    fixtures=`
     <div class="fixture" style="left:34%;top:66%;font-size:clamp(64px,11vw,104px);z-index:60">🛁</div>
     <div class="fixture" style="left:62%;top:64%;font-size:clamp(44px,7vw,68px);z-index:58">🚰</div>
-    <div class="fixture" style="left:82%;top:65%;font-size:clamp(44px,7vw,68px);z-index:58">🚽</div>
-    <div class="walldeco" style="left:50%;top:20%;font-size:30px">🫧 🫧</div>`;
- }else if(sp.owner&&!opts.noFixtures){
-   fixtures=`<div class="walldeco" style="left:78%;top:18%;font-size:34px">${sp.deco}</div>
-    <div class="walldeco" style="left:64%;top:30%;font-size:22px">${sp.deco}</div>`;
+    <div class="fixture" style="left:82%;top:65%;font-size:clamp(44px,7vw,68px);z-index:58">🚽</div>`;
  }
  return `<div class="room ${opts.small?"small":""} ${spaceId!=="living"?"subroom":""}" id="${opts.id||"room"}"
    data-space="${spaceId}">
    <div class="wallpaper" style="background:${roomDecorCSS(spaceId,"wall",opts.roomsOverride)}"></div>
-   ${spaceId==="living"?"":'<div class="window" style="left:auto;right:6%"></div>'}
-   ${spaceId==="living"?'':'<div class="bunting">🎀 🌸 🎀</div>'}
+   ${opts.noFixtures?"":wallDecorHTML(spaceId)}
+   ${spaceId==="living"||spaceId==="bath"?"":'<div class="window" style="left:auto;right:6%"></div>'}
    <div class="floor" style="background:${roomDecorCSS(spaceId,"floor",opts.roomsOverride)}"></div>
    <div class="rug"></div>
    ${doors}${fixtures}
@@ -3172,13 +3300,13 @@ function agentPickTarget(a,now){
  if(others.length&&r<0.34){ /* gather near a friend */
    const o=others[Math.floor(Math.random()*others.length)];
    a.tx=Math.max(9,Math.min(91,o.x+(Math.random()<.5?-13:13)));
-   a.ty=Math.max(66,Math.min(96,o.y+(Math.random()*6-3)));
+   a.ty=Math.max(63,Math.min(96,o.y+(Math.random()*6-3)));
  }else if(placed.length&&r<0.62){
    const f=placed[Math.floor(Math.random()*placed.length)];
    a.tx=Math.max(9,Math.min(91,f.x+(Math.random()<.5?-12:12)));
-   a.ty=Math.max(66,Math.min(96,f.y+4));
+   a.ty=Math.max(63,Math.min(96,f.y+4));
  }else{
-   a.tx=9+Math.random()*82;a.ty=66+Math.random()*30;
+   a.tx=9+Math.random()*82;a.ty=63+Math.random()*33;
  }
  for(const o of others){
    if(Math.abs(a.tx-o.x)<11&&Math.abs(a.ty-o.y)<9)
@@ -3410,11 +3538,11 @@ function drawShareCard(){
    SPACES.filter(x=>x.id!=="living").forEach((x,i)=>{
      const dx=36+i*122;
      ctx.fillStyle=x.door;ctx.strokeStyle="#fff";ctx.lineWidth=5;
-     ctx.beginPath();ctx.roundRect(dx,86,104,300,16);ctx.fill();ctx.stroke();
-     ctx.fillStyle="#fff";ctx.beginPath();ctx.roundRect(dx+8,52,88,34,17);ctx.fill();
+     ctx.beginPath();ctx.roundRect(dx,210,104,260,16);ctx.fill();ctx.stroke();
+     ctx.fillStyle="#fff";ctx.beginPath();ctx.roundRect(dx+8,168,88,34,17);ctx.fill();
      ctx.fillStyle="#8f0f3e";ctx.font="900 17px 'Noto Sans TC',sans-serif";ctx.textAlign="center";
-     ctx.fillText(x.short,dx+52,75);
-     ctx.font="40px serif";ctx.fillText(x.icon,dx+52,170);
+     ctx.fillText(x.short,dx+52,191);
+     ctx.font="40px serif";ctx.fillText(x.icon,dx+52,300);
    });
  }else{
    ctx.fillStyle="#bde8ff";ctx.strokeStyle="#fff";ctx.lineWidth=12;
