@@ -285,6 +285,31 @@ body[data-view="jump"] #view{height:100dvh}
  box-shadow:0 5px 0 rgba(46,168,124,.45)}
 .back-to-jump.hot{background:linear-gradient(180deg,#ff9eb8,#ff7ba9);color:#fff;
  box-shadow:0 5px 0 rgba(232,93,138,.45)}
+/* simplified energy sheet: energy bar + question only; explanations in info sub-window */
+.jump-question-sheet{max-height:60dvh;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.jump-question-sheet .grab{margin-bottom:6px}
+.energy-head{display:flex;align-items:center;gap:10px}
+.energy-head .energy-session{flex:1;margin:0}
+.energy-info-btn{flex:none;min-height:40px;padding:6px 14px;border-radius:999px;font-weight:900;
+ font-size:15px;color:#7a4a00;background:#fff3d6;border:2px solid #ffd166;box-shadow:0 3px 0 rgba(217,119,6,.35)}
+.jump-question-sheet .jump-question{padding:2px 2px 0}
+.jump-question-sheet .qterm{font-size:clamp(36px,10vw,48px);margin:6px 0 2px}
+.jump-question-sheet .qsub{margin-top:6px}
+.jump-question-sheet .jump-answers{margin-top:10px}
+.jump-question-sheet .jump-feedback{padding:7px 14px;margin:0 auto 8px;width:fit-content;max-width:100%;
+ border-radius:999px;font-size:15px;line-height:1.4;text-align:center}
+.jump-question-sheet .jump-feedback.no{border-radius:18px;width:auto;text-align:left;font-size:16px;line-height:1.55;padding:11px 14px}
+.jump-question-sheet .back-to-jump{min-height:52px;margin-top:10px}
+.energy-info-overlay{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;
+ padding:18px;background:rgba(35,72,63,.38)}
+.energy-info-overlay[hidden]{display:none}
+.energy-info-panel{position:relative;width:min(420px,100%);max-height:86dvh;overflow-y:auto;background:var(--cream);
+ border:3px solid #ffd166;border-radius:26px;box-shadow:0 18px 44px rgba(35,72,63,.35);padding:18px 18px 16px}
+.energy-info-panel h3{margin:0 36px 8px 0;font-size:20px;color:#7a4a00}
+.energy-info-panel p{margin:6px 0;line-height:1.6}
+.energy-info-panel .info-stats{background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px 12px;margin-top:10px;line-height:1.7}
+.energy-info-close{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;
+ font-size:18px;font-weight:900;color:#8f0f3e;background:#ffeef5;border:2px solid #ffb3c8}
 /* ===== mascot home stage (Twimi-style plush lineup) ===== */
 .stage{position:relative;border-radius:32px;overflow:hidden;padding:18px 16px 14px;margin:4px 0 12px;
  background:radial-gradient(ellipse 90% 62% at 50% 58%,#3d9b8a 0%,#2a7a72 42%,#173f3a 78%,#102e2b 100%);
@@ -2283,6 +2308,7 @@ function renderJump(){
      <div class="grab"></div>
      <div id="jump-question"></div>
    </div>
+   <div class="energy-info-overlay" id="energy-info" hidden onclick="if(event.target===this)closeEnergyInfo()"></div>
  </div>`;
  resizeJumpCanvas();
  jumpReset();
@@ -2461,24 +2487,41 @@ function openEnergyQuestions(reason){
 }
 function closeEnergyQuestions(){
  if(!J)return;
- J.qOpen=false;bgmDuck(false);
+ J.qOpen=false;bgmDuck(false);closeEnergyInfo();
  const sheet=$("#jump-question-sheet");
  if(sheet){sheet.classList.remove("open");sheet.setAttribute("aria-hidden","true")}
  updateEnergyUI(false);
 }
 function energySheetHeadHTML(){
+ return `<div class="energy-head">
+  <div class="energy-session"><span>⚡</span>
+    <span class="energy-track"><span class="energy-fill ${S.energy<=5?"low":""}" id="session-energy-fill" style="display:block;width:${S.energy}%"></span></span>
+    <span id="session-energy-num">${S.energy}/100</span></div>
+  <button class="energy-info-btn" onclick="openEnergyInfo()" aria-label="說明">ⓘ 說明</button></div>`;
+}
+function openEnergyInfo(){
+ const ov=$("#energy-info");if(!ov||!J)return;
  const b=bank(),words=bankWords(b);
  const due=dueWords(b).length,weak=words.filter(w=>w.p.weak).length;
  const title=J.qReason==="empty"?"⚡ 能量用完了，答題集能量！"
    :J.qReason==="study"?"✏️ 背單字集能量":"⚡ 答題集能量";
  const ses=J.session||{answered:0,correct:0,energy:0};
- return `<h2>${title}</h2>
-  <p class="muted" style="margin:4px 0 0">答對 +6⚡（拼字／聽力 +8⚡），答錯看單字卡也有 +2⚡。集夠了就回去跳！</p>
-  <div class="energy-session"><span>⚡</span>
-    <span class="energy-track"><span class="energy-fill ${S.energy<=5?"low":""}" id="session-energy-fill" style="display:block;width:${S.energy}%"></span></span>
-    <span id="session-energy-num">${S.energy}/100</span></div>
-  <p class="muted" style="margin:2px 0 0">本次答對 <b>${ses.correct}</b> 題・已集 <b>+${ses.energy}⚡</b>
-   ・今日已背新字 ${S.stats.daily.newLearned||0}・到期複習 ${due}・弱字 ${weak}・${esc(b.name)}</p>`;
+ const cur=J.currentQ&&J.currentQ.cur;
+ const typeLabel={term2mean:"看字選意思",mean2term:"看意思選字",listening:"聽力",spelling:"拼字"};
+ const curInfo=cur?`<div class="info-stats">目前題目：${esc(b.name)}${b.builtin==="luan"&&S.ui.level!=="全部"?"・"+esc(S.ui.level):""}・${typeLabel[cur.type]||cur.type}<br>
+   答對 +${cur.type==="spelling"||cur.type==="listening"?8:6}⚡・本次單字金幣 +${J.wordCoins}</div>`:"";
+ ov.innerHTML=`<div class="energy-info-panel" role="dialog" aria-label="答題集能量說明">
+   <button class="energy-info-close" onclick="closeEnergyInfo()" aria-label="關閉說明">✕</button>
+   <h3>${title}</h3>
+   <p>答對 +6⚡（拼字／聽力 +8⚡），答錯看單字卡也有 +2⚡。集夠了就回去跳！</p>
+   <div class="info-stats">本次答對 <b>${ses.correct}</b> 題・已集 <b>+${ses.energy}⚡</b><br>
+   今日已背新字 ${S.stats.daily.newLearned||0}・到期複習 ${due}・弱字 ${weak}<br>
+   目前單字庫：${esc(b.name)}</div>
+   ${curInfo}</div>`;
+ ov.hidden=false;
+}
+function closeEnergyInfo(){
+ const ov=$("#energy-info");if(ov)ov.hidden=true;
 }
 function backToJumpHTML(){
  return `<button class="back-to-jump ${S.energy>=10?"hot":S.energy>0?"ready":""}" id="back-to-jump"
@@ -2529,13 +2572,9 @@ function renderJumpQuestion(){
  }
  box.innerHTML=`${energySheetHeadHTML()}<div class="jump-question">
    ${J.lastFeedback?`<div class="jump-feedback ok">${J.lastFeedback}</div>`:""}
-   <div class="qmeta"><span class="badge sky">${esc(b.name)}${b.builtin==="luan"&&S.ui.level!=="全部"?"・"+esc(S.ui.level):""}</span>
-     <span class="sp" style="flex:1"></span>
-     <span class="muted">答對 +${cur.type==="spelling"||cur.type==="listening"?8:6}⚡・單字金幣 +${J.wordCoins}</span></div>
    ${prompt}${body}
-   <div class="row" style="margin-top:12px">
+   <div class="row" style="margin-top:10px">
      <button class="btn" id="jump-dontknow" onclick="jumpDontKnow()">我不知道，看單字卡</button>
-     <span class="sp"></span><span class="muted">答錯也有 +2⚡</span>
    </div></div>
    ${backToJumpHTML()}`;
  const input=$("#jump-spell");
@@ -2594,7 +2633,7 @@ function settleJumpAnswer(ok,dontKnow){
    const gained=addEnergy(want);
    if(J.session)J.session.energy+=gained;
    sfx("correct");if(res.earned>0)setTimeout(()=>sfx("coin"),170);
-   J.lastFeedback=`答對了！能量 +${gained}⚡${res.earned>0?`，單字金幣 +${res.earned}`:""}。 ${esc(res.note)}${S.energy>=100?" 能量滿了，回去跳吧！":""}`;
+   J.lastFeedback=`答對了！+${gained}⚡${res.earned>0?`・金幣 +${res.earned}`:""}${res.note?`・${esc(res.note)}`:""}${S.energy>=100?"・能量滿了！":""}`;
    updateJumpHUD();
    const ses=J.session;
    setTimeout(()=>{
