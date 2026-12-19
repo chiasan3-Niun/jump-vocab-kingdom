@@ -629,6 +629,14 @@ body[data-view="house"] #view{height:100dvh}
 .ht-tool{display:inline-flex;align-items:center;gap:4px;background:#fff;border:2px solid var(--line);
  border-radius:999px;padding:0 11px;font-weight:900;font-size:13px;min-height:40px;box-shadow:0 2px 0 var(--line)}
 .house-stage{flex:1;min-height:0;padding:0 8px 8px}
+.buy-furn-btn{position:fixed;right:14px;z-index:46;
+ bottom:calc(62px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+ display:inline-flex;align-items:center;gap:7px;min-height:56px;padding:10px 20px;
+ border-radius:999px;border:3px solid #fff;color:#fff;font-weight:900;font-size:19px;
+ background:linear-gradient(180deg,#ff9eb8,#ff5f96);box-shadow:0 6px 0 rgba(214,51,110,.45),0 12px 24px rgba(91,67,86,.28)}
+.buy-furn-btn:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(214,51,110,.45)}
+.buy-furn-btn .bf-coins{background:rgba(255,255,255,.92);color:#b3124a;border-radius:999px;
+ padding:2px 10px;font-size:14px}
 .house-stage .room{height:100%;width:100%;aspect-ratio:auto;min-height:0;border-radius:22px;isolation:isolate}
 .house-stage .doors{top:11%;height:50%}
 .house-stage .returndoor{top:12%;height:48%}
@@ -1055,6 +1063,8 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 const normTerm=t=>String(t||"").trim().toLowerCase().replace(/[’‘`]/g,"'").replace(/\s+/g," ");
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2600)}
 /* ============ state ============ */
+/* STABLE SAVE KEY — never rename/version-bump this key, or every update
+   would orphan existing players' progress. Schema changes go in migrateState(). */
 const LS_KEY="tiao-tiao-wang-guo-v1";
 function freshState(){
  return {
@@ -1084,16 +1094,89 @@ let _lastSavedContent="",_idbCheckDone=false,_idbCheckPromise=null;
 function _parseState(raw){
  if(!raw)return null;
  try{const d=typeof raw==="string"?JSON.parse(raw):raw;
-   return (d&&Array.isArray(d.banks))?d:null;}catch(e){return null}
+   /* accept any historical shape that carries progress, not only current schema */
+   return (d&&typeof d==="object"&&(Array.isArray(d.banks)||d.history||Array.isArray(d.inventory)
+     ||typeof d.coins==="number"||d.stats))?d:null;}catch(e){return null}
 }
 function _readLS(key){try{return localStorage.getItem(key)}catch(e){return null}}
+/* every key any version may have used; also scan storage for lookalikes */
+const LEGACY_LS_KEYS=[LS_KEY,LS_BACKUP_KEY,"tiao-tiao-wang-guo","tiao-tiao-wang-guo-v0",
+ "tiao-tiao-wang-guo-v2","tiao-tiao-dan-zi-wang-guo","jump-vocab-kingdom","jump-vocab-kingdom-v1"];
+function _richness(d){
+ if(!d)return -1;
+ const hist=d.history?Object.keys(d.history).length:0;
+ const learned=(d.stats&&d.stats.totalNewLearned)||0;
+ const inv=Array.isArray(d.inventory)?d.inventory.length:0;
+ const rec=Array.isArray(d.jumpRecords)?d.jumpRecords.length:0;
+ const best=(d.stats&&d.stats.bestJump)||0;
+ const words=Array.isArray(d.banks)?d.banks.reduce((n,b)=>n+((b.words||[]).length),0):0;
+ return hist*100+learned*50+words*20+inv*20+rec*10+best*5+Math.min(d.coins||0,5000)/10;
+}
+function _isFreshLike(d){
+ if(!d)return true;
+ const hist=d.history?Object.keys(d.history).length:0;
+ return hist===0&&!((d.stats||{}).totalNewLearned)&&!(d.stats||{}).bestJump
+   &&(Array.isArray(d.inventory)?d.inventory.length:0)<=1&&(d.coins||0)<=120
+   &&!(Array.isArray(d.jumpRecords)&&d.jumpRecords.length);
+}
+/* merge two saves so an update can never lose progress: union of everything,
+   numbers take the max, per-word history keeps the more advanced entry */
+function _mergeStates(a,b){
+ if(!a)return b;if(!b)return a;
+ const base=_richness(a)>=_richness(b)?a:b, other=base===a?b:a;
+ const out=Object.assign({},other,base);
+ out.coins=Math.max(a.coins||0,b.coins||0);
+ out.energy=Math.max(a.energy||0,b.energy||0);
+ out.savedAt=Math.max(a.savedAt||0,b.savedAt||0);
+ out.history=Object.assign({},other.history||{});
+ for(const k in (base.history||{})){
+   const x=out.history[k],y=base.history[k];
+   if(!x||((y.correct||0)+(y.stage||0)*10)>=((x.correct||0)+(x.stage||0)*10))out.history[k]=y;
+ }
+ const invMap={};
+ for(const i of [...(other.inventory||[]),...(base.inventory||[])])if(i&&i.uid)invMap[i.uid]=i;
+ out.inventory=Object.values(invMap);
+ const bankMap={};
+ for(const bk of [...(other.banks||[]),...(base.banks||[])]){
+   if(!bk||!bk.id)continue;
+   if(!bankMap[bk.id])bankMap[bk.id]=bk;
+   else{const seen=new Set((bankMap[bk.id].words||[]).map(w=>normTerm(w.term)));
+     bankMap[bk.id]=Object.assign({},bankMap[bk.id],bk,
+       {words:[...(bankMap[bk.id].words||[]),...(bk.words||[]).filter(w=>!seen.has(normTerm(w.term)))]})}
+ }
+ out.banks=Object.values(bankMap);
+ const recMap={};
+ for(const r of [...(other.jumpRecords||[]),...(base.jumpRecords||[])])
+   if(r)recMap[(r.date||"")+"|"+(r.score||0)+"|"+(r.nickname||"")]=r;
+ out.jumpRecords=Object.values(recMap);
+ if(a.stats||b.stats){out.stats=Object.assign({},other.stats,base.stats);
+   out.stats.totalNewLearned=Math.max((a.stats||{}).totalNewLearned||0,(b.stats||{}).totalNewLearned||0);
+   out.stats.bestJump=Math.max((a.stats||{}).bestJump||0,(b.stats||{}).bestJump||0)}
+ if(a.ownedDecor||b.ownedDecor)out.ownedDecor={
+   wallpapers:[...new Set([...((a.ownedDecor||{}).wallpapers||[]),...((b.ownedDecor||{}).wallpapers||[])])],
+   floors:[...new Set([...((a.ownedDecor||{}).floors||[]),...((b.ownedDecor||{}).floors||[])])]};
+ if(a.audio||b.audio)out.audio=Object.assign({},other.audio,base.audio,
+   {ownedTracks:[...new Set([...((a.audio||{}).ownedTracks||[]),...((b.audio||{}).ownedTracks||[])])]});
+ out.wishlist=[...new Set([...(a.wishlist||[]),...(b.wishlist||[])])];
+ return out;
+}
+function _collectLSCandidates(){
+ const found=[],seen=new Set();
+ const add=key=>{if(seen.has(key))return;seen.add(key);
+   const d=_parseState(_readLS(key));if(d)found.push(d)};
+ LEGACY_LS_KEYS.forEach(add);
+ try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+   if(k&&/tiao|jump|wang-guo|vocab/i.test(k)&&!/probe/.test(k))add(k)}}catch(e){}
+ return found;
+}
+let HAD_SAVE=false;
 (function loadState(){
- const main=_parseState(_readLS(LS_KEY));
- const backup=_parseState(_readLS(LS_BACKUP_KEY));
- if(main&&backup&&(backup.savedAt||0)>(main.savedAt||0)){S=backup;RESTORED_FROM_BACKUP=true}
- else if(main)S=main;
- else if(backup){S=backup;RESTORED_FROM_BACKUP=true}
- else S=freshState();
+ const cands=_collectLSCandidates();
+ if(cands.length){
+   HAD_SAVE=true;
+   S=cands.reduce((acc,d)=>_mergeStates(acc,d),null);
+   if(cands.length>1||!_parseState(_readLS(LS_KEY)))RESTORED_FROM_BACKUP=true;
+ }else S=freshState(); /* defaults only when truly no save anywhere */
  BOOT_SAVED_AT=S.savedAt||0;
 })();
 function _fmtSaveTime(ts){
@@ -1133,6 +1216,14 @@ function _idbPut(json,savedAt){
  }));
 }
 function save(){
+ /* guard: if storage already holds real progress and current state is
+    fresh-like (e.g. an update failed to load it), restore instead of wiping */
+ if(_isFreshLike(S)){
+   const existing=_collectLSCandidates().filter(d=>!_isFreshLike(d));
+   if(existing.length){S=existing.reduce((acc,d)=>_mergeStates(acc,d),null);
+     migrateState();if(typeof render==="function")try{render()}catch(e){}
+     toast("已找回上次進度 💾")}
+ }
  S.savedAt=Date.now();
  let json;
  try{json=JSON.stringify(S)}catch(e){return}
@@ -1159,22 +1250,24 @@ function flushSave(){if(_contentJSON()!==_lastSavedContent||SAVE_FAILED)save()}
 _idbCheckPromise=_idbGet().then(rec=>{
  _idbCheckDone=true;
  const data=rec?_parseState(rec.json):null;
- const recAt=data?(data.savedAt||rec.savedAt||0):0;
- if(data&&recAt>BOOT_SAVED_AT&&(S.savedAt||0)<=BOOT_SAVED_AT){
-   S=data;migrateState();
+ if(data&&!_isFreshLike(data)&&(_isFreshLike(S)||_richness(data)>_richness(S)
+     ||(data.savedAt||rec.savedAt||0)>BOOT_SAVED_AT)){
+   /* IndexedDB holds progress localStorage lost: merge, never replace */
+   S=_mergeStates(S,data);migrateState();
    if(typeof checkDaily==="function")checkDaily();
    if(typeof applyIcon==="function")applyIcon();
    if(typeof mascotImage==="function")mascotImage(S.mascotId);
    if(typeof render==="function")render();
    save();
    toast("已找回上次進度 💾");
- }else{
-   /* mirror current (possibly migrated) state into both stores */
+ }else if(HAD_SAVE||data){
+   /* write merged/migrated state back to both stores under the stable key */
    save();
    if(RESTORED_FROM_BACKUP)toast("已找回上次進度 💾");
  }
+ /* truly first run: do not stamp fresh defaults over anything until play */
  updateSaveUI();
-}).catch(()=>{_idbCheckDone=true;save();updateSaveUI()});
+}).catch(()=>{_idbCheckDone=true;if(HAD_SAVE)save();updateSaveUI()});
 /* ask the browser to keep our storage (best effort, iOS may ignore) */
 function requestPersistentStorage(){
  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
@@ -1188,6 +1281,9 @@ window.addEventListener("pagehide",flushSave);
 window.addEventListener("beforeunload",flushSave);
 function clampEnergy(v){v=Math.round(Number(v));return isFinite(v)?Math.max(0,Math.min(100,v)):20}
 function migrateState(){
+ if(!Array.isArray(S.banks)||!S.banks.length)S.banks=freshState().banks;
+ if(!S.history||typeof S.history!=="object")S.history={};
+ if(typeof S.coins!=="number")S.coins=120;
  if(S.energy==null)S.energy=20;else S.energy=clampEnergy(S.energy);
  if(!S.mascotId)S.mascotId="bunny";
  if(!S.iconMascotId)S.iconMascotId=S.mascotId;
@@ -3530,7 +3626,7 @@ function renderHouse(){
    </div>
    <span class="ht-div"></span>
    <span class="ht-coins" aria-label="金幣 ${S.coins}"><span class="c">★</span>${S.coins}</span>
-   <button class="ht-tool" onclick="openHousePanel('shop')">🛍️ 商店</button>
+   <button class="ht-tool" onclick="openHousePanel('shop')">🛒 買家具</button>
    <button class="ht-tool" onclick="openHousePanel('warehouse')">📦 倉庫</button>
    <button class="ht-tool" onclick="openHousePanel('decor')">🎨 壁紙</button>
    <button class="ht-tool" onclick="openHousePanel('music')">🎵 音樂</button>
@@ -3541,6 +3637,7 @@ function renderHouse(){
   <div class="house-stage">
    ${roomHTML({selected:selectedFurn,wander:true,doors:true,spaceId:S.currentRoom})}
   </div>
+  <button class="buy-furn-btn" onclick="S.ui.shopTab='家具';openHousePanel('shop')" aria-label="買家具">🛒 買家具 <span class="bf-coins">★ ${S.coins}</span></button>
   <div id="furn-actions">${furnActionsHTML()}</div>
  </div>`;
  bindRoomDrag();startHouseMascot();
@@ -3582,7 +3679,7 @@ function houseShopHTML(){
       ${it.exam&&activeSprint()?`<span class="badge red">特惠</span>`:""}</div>
       <div style="font-weight:900;margin:5px 0">${expired?"已下架":price+" 金幣"+(price!==it.price?` <s class="muted">${it.price}</s>`:"")}</div>
       ${it.reqNew?`<div class="muted small">需累積學會 ${it.reqNew} 個新字（目前 ${learnedCount()}）</div>`:""}
-      <button class="btn primary" ${expired||!reqOk?"disabled":""} onclick="buyItem('${it.id}')">${expired?"下架了":reqOk?"購買":"新字不足"}</button>
+      <button class="btn primary" ${expired||!reqOk?"disabled":""} onclick="buyItem('${it.id}')">${expired?"下架了":reqOk?"買・"+price+" 金幣":"新字不足"}</button>
      </div>`}).join("")}
    </div>`;
 }
@@ -3641,7 +3738,7 @@ function houseHelpHTML(){
    <p class="muted" style="font-size:15px">現在在<b>${spaceById(S.currentRoom).name}</b>。${S.currentRoom==="living"?"點牆上的門可以去每個小夥伴的房間和浴室，":"點左邊的門回大客廳，"}也可以用上面一排小按鈕切換房間。</p>
    <p class="muted" style="font-size:15px">小夥伴們會自己在家裡走來走去、串門子，點一下他們可以餵食和陪玩，也可以選他陪你跳一跳。</p>
    <p class="muted" style="font-size:15px">拖曳家具移動位置，點一下家具會跳出小視窗，可以收回倉庫、維修或賣掉。</p>
-   <p class="muted" style="font-size:15px">商店、倉庫、壁紙、音樂、分享都在上面一排按鈕裡，點開是浮動視窗，看完按 ✕ 或點視窗外就關閉，房間會回到全畫面。</p>
+   <p class="muted" style="font-size:15px">買家具點右下角粉紅色「🛒 買家具」大按鈕；倉庫、壁紙、音樂、分享在上面一排按鈕裡，點開是浮動視窗，看完按 ✕ 或點視窗外就關閉，房間會回到全畫面。</p>
    <p class="muted" style="font-size:15px">背單字集能量、跳一跳賺金幣，金幣拿來買家具慢慢裝飾八個空間。</p>`;
 }
 function saveKingdomName(){
@@ -3951,6 +4048,7 @@ function buyItem(id){
  const it=itemById(id),price=itemPrice(it);
  if(it.seasonal&&todayStr()>SEASON_END){toast("限定道具已下架");return}
  if(it.reqNew&&learnedCount()<it.reqNew){toast(`需要累積學會 ${it.reqNew} 個新字`);return}
+ if(S.coins<price){toast(`金幣不足：${it.name}要 ${price} 金幣，你有 ${S.coins}，去背單字賺金幣吧`);sfx("denied");return}
  confirmModal(`購買${it.em} ${it.name}？`,
   `${price} 金幣（目前 ${S.coins}）。${it.consumable?`消耗品，約 ${it.consumable} 天後枯萎／用完。`:"家具會慢慢變舊，回收價會折舊。"}
    ${it.seasonal?`限定款，${SEASON_END} 後下架不能再買。`:""}買下後直接擺進${spaceById(S.currentRoom).name}，可拖曳移動。`,()=>{
@@ -3961,7 +4059,7 @@ function buyItem(id){
    S.inventory.push(inst);selectedFurn=inst.uid;
    S.wishlist=S.wishlist.filter(x=>x!==id);
    save();closeSheet();render();toast(`買到${it.name}了！拖曳可以移動位置`);
- });
+ },"確認購買");
 }
 /* ---- share ---- */
 function sharePayload(){
