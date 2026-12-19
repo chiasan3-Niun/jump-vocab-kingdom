@@ -2538,12 +2538,12 @@ const ISO_DY=-ISO_DX/2;
 /* Three jump directions (Yu: not only left/right, sometimes forward):
    -1 = NW up-left, 1 = NE up-right, 0 = FORWARD straight ahead-up. */
 function dirVector(dir){
- if(dir===0)return{x:0,y:-0.78};
+ if(dir===0)return{x:0.24,y:-0.74};
  return{x:dir*ISO_DX,y:ISO_DY}; /* dy negative for both NW and NE */
 }
 function pickJumpDir(){
  const last=J&&J.dirStreak?J.dirStreak:{dir:null,count:0};
- let pool=[[-1,.37],[1,.37],[0,.26]];
+ let pool=[[-1,.425],[1,.425],[0,.15]];
  if(last.count>=3)pool=pool.filter(v=>v[0]!==last.dir);
  const total=pool.reduce((a,v)=>a+v[1],0);
  let r=Math.random()*total,dir=pool[0][0];
@@ -2553,12 +2553,13 @@ function pickJumpDir(){
 }
 function platformsOverlap(a,b){
  /* bounding-ellipse separation incl. decoration margin + minimum edge gap */
- const gap=16;
+ const gap=4;
  const nx=(a.x-b.x)/((a.rx+b.rx)*.94+gap);
  const ny=(a.y-b.y)/((a.ry+b.ry)*.94+gap*.62);
  return nx*nx+ny*ny<1;
 }
-const CHARGE_PX_PER_SEC=430,MAX_HOLD_SEC=1.5;
+const CHARGE_PX_PER_SEC=300,MAX_HOLD_SEC=1.6;
+let jumpFailStreak=0; /* consecutive failed runs -> next platform easier */
 const PLATFORM_KINDS=[
  {kind:"block",shape:"diamond",top:"#ffd6e7",left:"#f2a9c4",right:"#e88bb0"},
  {kind:"mintblock",shape:"diamond",top:"#c9f2dc",left:"#8fd8ae",right:"#65bf8b"},
@@ -2582,22 +2583,28 @@ function platformShape(kind){
 }
 function landingInfo(platform,point){
  const dx=point.x-platform.x,dy=point.y-platform.y;
+ /* kid-friendly: landing area extends ~18 CSS px beyond visual edge;
+    edge/side grazes climb up instead of bouncing off */
+ const erx=platform.rx+15,ery=platform.ry+9;
  const norm=platform.shape==="ellipse"
-   ?Math.hypot(dx/platform.rx,dy/platform.ry)
-   :Math.abs(dx)/platform.rx+Math.abs(dy)/platform.ry;
- return{landed:norm<=1,perfect:Math.hypot(dx,dy)<=20,norm,dx,dy};
+   ?Math.hypot(dx/erx,dy/ery)
+   :Math.abs(dx)/erx+Math.abs(dy)/ery;
+ return{landed:norm<=1,perfect:Math.hypot(dx,dy)<=36,norm,dx,dy};
 }
 function makeNextPlatform(from,forceKind){
  const dir=pickJumpDir();
  const vec=dirVector(dir);
- const scale=dir===0?0.88:1; /* forward platform feels a bit farther */
- const sizeF=0.65+Math.random()*0.70; /* 0.65x - 1.35x */
- const rx=Math.round(80*sizeF*scale),ry=Math.round(rx/2);
- const h=Math.round((42+Math.random()*70)*scale);
- const cat=Math.random();
- let dist=cat<0.33?125+Math.random()*38      /* near  ~0.3s charge */
-        :cat<0.72?188+Math.random()*58      /* medium ~0.5s */
-        :272+Math.random()*68;              /* far   ~0.75s */
+ const scale=dir===0?0.94:1;
+ const jumpsDone=J?(J.jumpCount||0):0;
+ const easy=jumpsDone<5||jumpFailStreak>=2;
+ const sizeF=easy?1.08+Math.random()*0.20:0.92+Math.random()*0.34; /* big platforms, min floor */
+ const rx=Math.round(90*sizeF*scale),ry=Math.round(rx/2);
+ const h=Math.round((42+Math.random()*56)*scale);
+ /* narrow kid-friendly distance: typical hold 0.53-0.68s at 300px/s;
+    first 5 jumps and post-fail platforms shorter; forward shortest */
+ let dist=easy?162+Math.random()*26
+        :dir===0?166+Math.random()*24
+        :176+Math.random()*38;
  let kind=forceKind;
  if(!kind){
    const themedChance=J&&J.sinceThemed>=5?.22:.11;
@@ -2611,7 +2618,7 @@ function makeNextPlatform(from,forceKind){
      shape:platformShape(kind),dirFrom:dir,dist,themed:kind==="partner",
      scale,seed:Math.random()*1000};
    if(!avoid.some(p=>platformsOverlap(cand,p)))break;
-   dist+=16; /* push farther until bounding ellipses clear */
+   dist=Math.min(dist+8,222); /* nudge only; never push into a far jump */
  }
  cand.dist=dist;
  return cand;
@@ -2620,7 +2627,8 @@ function currentPlatform(){return J.platforms[J.currentIndex]}
 function nextPlatform(){return J.platforms[J.currentIndex+1]}
 function cameraTarget(){
  const a=currentPlatform(),b=nextPlatform()||a;
- return{x:(a.x+b.x)/2,y:(a.y+b.y)/2-30};
+ const fwd=b.dirFrom===0;
+ return{x:(a.x+b.x)/2+(fwd?46:0),y:(a.y+b.y)/2-(fwd?66:30)};
 }
 function jumpProgressHTML(){
  const b=bank(),words=bankWords(b);
@@ -2728,7 +2736,7 @@ function jumpReset(){
   mode:"jump",active:true,score:0,combo:0,streak:0,perfectCount:0,
   platforms:[start],currentIndex:0,sinceThemed:0,dirStreak:{dir:null,count:0},
   char:{x:start.x,y:start.y,dir:1},phase:"idle",anim:null,
-  charging:false,chargeStartedAt:0,power:0,paused:false,dead:false,
+  charging:false,chargeStartedAt:0,power:0,paused:false,dead:false,jumpCount:0,
   settled:false,recorded:false,answered:0,correct:0,wordCoins:0,
   queue:[],qIndex:0,requeued:new Set(),currentQ:null,lastFeedback:"",
   floaters:[],halo:null,startedAt:Date.now(),tutorial:true,
@@ -3054,6 +3062,7 @@ function addFloater(x,y,text,color){
  J.floaters.push({x,y,text,color:color||"#e85d8a",start:performance.now()});
 }
 function completeLanding(anim){
+ jumpFailStreak=0;if(J)J.jumpCount=(J.jumpCount||0)+1;
  const target=nextPlatform();
  J.char.x=anim.to.x;J.char.y=anim.to.y;
  let points,themedBonus=target.themed?3:0;
@@ -3082,6 +3091,7 @@ function completeLanding(anim){
  if(S.energy<=0)setTimeout(()=>{if(J&&J.active&&!J.settled&&J.phase==="idle")openEnergyQuestions("empty")},650);
 }
 function completeMiss(anim){
+ jumpFailStreak++;if(J)J.jumpCount=(J.jumpCount||0)+1;
  J.char.x=anim.to.x;J.char.y=anim.to.y;J.combo=0;J.streak=0;
  J.phase="falling";sfx("fall");updateJumpHUD();
  J.anim={type:"fall",start:performance.now(),dur:620,
