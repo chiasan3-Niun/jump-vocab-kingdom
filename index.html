@@ -2970,9 +2970,13 @@ function jumpProgressHTML(){
   <span>到期複習 <b>${due}</b></span><span>弱字 <b>${weak}</b></span>
   <span>${esc(b.name)}${isBununBuiltin(b)&&S.ui.level!=="全部"?"・"+esc(S.ui.level):""}</span>`;
 }
+/* Jump energy cost escalates within a run: jumps 1-10 cost 1,
+   11-20 cost 2, 21-30 cost 3, 31-40 cost 4, 41+ cost 5 (max).
+   Perfect landings no longer refund energy. */
+function jumpCost(){return Math.min(5,Math.floor(((J&&J.jumpCount)||0)/10)+1)}
 function energyHUDHTML(){
  return `<button class="energy-hud" id="energy-hud" onclick="openEnergyQuestions('manual')" aria-label="能量，點我答題集能量">
-   <span class="elabel"><span>⚡ 能量</span><span id="energy-num">${S.energy}/100</span></span>
+   <span class="elabel"><span>⚡ 能量</span><span><span id="energy-num">${S.energy}/100</span>・<span id="energy-cost">每跳扣${jumpCost()}</span></span></span>
    <span class="energy-track" style="display:block"><span class="energy-fill ${S.energy<=5?"low":""}" id="energy-fill" style="display:block;width:${S.energy}%"></span></span>
  </button>`;
 }
@@ -2987,7 +2991,7 @@ function renderJump(){
      <div class="jump-coins" id="jump-coins">★ ${S.coins}</div>
      <div class="jump-combo" id="jump-combo"></div>
    </div>
-   <div class="jump-loop-hint" id="jump-loop-hint">答題集能量 → 按住蓄力跳一跳 → 能量用完再答題</div>
+   <div class="jump-loop-hint" id="jump-loop-hint">答題集能量 → 按住畫面或空白鍵蓄力，放開跳 → 能量用完再答題</div>
    <div class="power-hud" id="power-hud" aria-hidden="true">
      <div class="plabel"><span>💪 力道</span><span class="ppct" id="power-pct">0%</span></div>
      <div class="power-track"><div class="power-fill" id="power-fill"></div><div class="power-ticks"></div></div>
@@ -3098,6 +3102,7 @@ function updateEnergyUI(pulse){
  const fill=$("#energy-fill"),num=$("#energy-num"),hud=$("#energy-hud");
  if(fill){fill.style.width=S.energy+"%";fill.classList.toggle("low",S.energy<=5)}
  if(num)num.textContent=S.energy+"/100";
+ const costEl=$("#energy-cost");if(costEl)costEl.textContent="每跳扣"+jumpCost();
  if(hud&&pulse){hud.classList.remove("pulse");void hud.offsetWidth;hud.classList.add("pulse")}
  const sf=$("#session-energy-fill"),sn=$("#session-energy-num");
  if(sf){sf.style.width=S.energy+"%";sf.classList.toggle("low",S.energy<=5)}
@@ -3109,18 +3114,23 @@ function updateEnergyUI(pulse){
    back.textContent=S.energy>0?`回去跳一跳（⚡ ${S.energy}）`:"能量還是 0，先答一題吧";
  }
 }
+function startJumpCharge(){
+ audioInit();
+ if(!J||J.phase!=="idle"||J.paused||J.settled||J.qOpen)return false;
+ if(S.energy<=0){openEnergyQuestions("empty");return false}
+ J.charging=true;J.phase="charging";J.power=0;
+ J.chargeStartedAt=performance.now();chargeStart();updatePowerBar(0,true);
+ const hint=$("#jump-loop-hint");if(hint)hint.style.display="none";
+ return true;
+}
 function bindJumpPointer(){
  const wrap=$("#jumpwrap");if(!wrap)return;
  wrap.onpointerdown=e=>{
-   audioInit();
-   if(!J||J.phase!=="idle"||J.paused||J.settled||J.qOpen)return;
    if(e.target.closest("button")||e.target.closest(".jump-question-sheet"))return;
+   if(!J||J.phase!=="idle"||J.paused||J.settled||J.qOpen)return;
    e.preventDefault();
-   if(S.energy<=0){openEnergyQuestions("empty");return}
    try{wrap.setPointerCapture(e.pointerId)}catch(err){}
-   J.charging=true;J.phase="charging";J.power=0;
-   J.chargeStartedAt=performance.now();chargeStart();updatePowerBar(0,true);
-   const hint=$("#jump-loop-hint");if(hint)hint.style.display="none";
+   startJumpCharge();
  };
  const release=e=>{
    if(!J||!J.charging)return;
@@ -3129,6 +3139,34 @@ function bindJumpPointer(){
  wrap.onpointerup=release;
  wrap.onpointercancel=release;
 }
+/* Keyboard: hold Space to charge, release to jump (for children who
+   cannot use a mouse). Only on the jump screen, never while typing,
+   in a select, or with a modal/question open. */
+let _spaceCharging=false;
+function _spaceBlocked(e){
+ if(VIEW!=="jump"||!J||J.qOpen||J.paused||J.settled)return true;
+ if(document.querySelector("#modal-root .overlay"))return true;
+ const t=e.target;
+ if(t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.tagName==="SELECT"||t.isContentEditable))return true;
+ return false;
+}
+document.addEventListener("keydown",e=>{
+ if(e.code!=="Space"&&e.key!==" ")return;
+ if(_spaceBlocked(e))return;
+ e.preventDefault(); /* no page scroll / button activation */
+ if(e.repeat||_spaceCharging)return;
+ if(startJumpCharge())_spaceCharging=true;
+});
+document.addEventListener("keyup",e=>{
+ if(e.code!=="Space"&&e.key!==" ")return;
+ if(!_spaceCharging)return;
+ _spaceCharging=false;
+ e.preventDefault();
+ if(J&&J.charging)releaseFreeJump();
+});
+window.addEventListener("blur",()=>{
+ if(_spaceCharging&&J&&J.charging){_spaceCharging=false;releaseFreeJump()}
+});
 function updatePowerBar(power,on){
  const hud=$("#power-hud"),fill=$("#power-fill"),pct=$("#power-pct");
  if(hud)hud.classList.toggle("on",!!on);
@@ -3236,7 +3274,8 @@ function openEnergyInfo(){
  ov.innerHTML=`<div class="energy-info-panel" role="dialog" aria-label="答題集能量說明">
    <button class="energy-info-close" onclick="closeEnergyInfo()" aria-label="關閉說明">✕</button>
    <h3>${title}</h3>
-   <p>答對 +6⚡（拼字／聽力 +8⚡），答錯看單字卡也有 +2⚡。集夠了就回去跳！</p>
+   <p>答對 +6⚡（拼字／聽力 +8⚡），答錯看單字卡也有 +2⚡。集夠了就回去跳！<br>
+   跳一跳每跳扣能量：前 10 跳扣 1，之後每 10 跳多扣 1，最多扣 5；完美落地不退能量。</p>
    <div class="info-stats">本次答對 <b>${ses.correct}</b> 題・已集 <b>+${ses.energy}⚡</b><br>
    今日已背新字 ${S.stats.daily.newLearned||0}・到期複習 ${due}・弱字 ${weak}<br>
    目前單字庫：${esc(b.name)}</div>
@@ -3414,8 +3453,9 @@ function releaseFreeJump(){
  J.charging=false;J.power=Math.min(1,held/MAX_HOLD_SEC);
  updatePowerBar(J.power,false);
  if(S.energy<=0){J.phase="idle";J.power=0;chargeStop();openEnergyQuestions("empty");return}
- addEnergy(-1,{pulse:false});
- addFloater(J.char.x,J.char.y-150,"-1⚡","#d97706");
+ const cost=jumpCost(); /* clamped at 0 by addEnergy, never negative */
+ addEnergy(-cost,{pulse:false});
+ addFloater(J.char.x,J.char.y-150,"-"+cost+"⚡","#d97706");
  const dist=jumpDistanceForHold(held);
  const target=nextPlatform(),vec=dirVector(target.dirFrom);
  const to={x:J.char.x+vec.x*dist,y:J.char.y+vec.y*dist};
@@ -3434,7 +3474,6 @@ function completeLanding(anim){
    J.combo++;J.perfectCount++;points=perfectPoints(J.combo);
    J.halo={x:target.x,y:target.y,start:performance.now()};
    addFloater(target.x,target.y-112,"完美 ×"+J.combo+"  +"+points,"#e85d8a");
-   if(addEnergy(1)>0)addFloater(target.x,target.y-186,"+1⚡","#d97706");
    sfx("perfect",J.combo);
  }else{
    J.combo=0;points=1;sfx("land");
