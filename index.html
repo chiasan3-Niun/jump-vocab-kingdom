@@ -1169,13 +1169,18 @@ let S;
 /* ---- durable save: localStorage (main + backup) mirrored to IndexedDB ---- */
 const LS_BACKUP_KEY=LS_KEY+"-backup";
 let SAVE_FAILED=false,BOOT_SAVED_AT=0,RESTORED_FROM_BACKUP=false;
+/* coin-loss guard: coins may only drop by explicit in-session spending
+   (spendCoins) or an explicit reset/import overwrite, never by load,
+   migration, redeploy, a stale tab, or a fresh-default stamp. */
+let _coinSpendSinceSave=0,_allowCoinOverwrite=false,_idbCoinsMax=0;
+function spendCoins(n){n=Math.max(0,Number(n)||0);S.coins-=n;_coinSpendSinceSave+=n;return S.coins}
 let _lastSavedContent="",_idbCheckDone=false,_idbCheckPromise=null;
 function _parseState(raw){
  if(!raw)return null;
  try{const d=typeof raw==="string"?JSON.parse(raw):raw;
    /* accept any historical shape that carries progress, not only current schema */
    return (d&&typeof d==="object"&&(Array.isArray(d.banks)||d.history||Array.isArray(d.inventory)
-     ||typeof d.coins==="number"||d.stats))?d:null;}catch(e){return null}
+     ||typeof d.coins==="number"||(d.coins!=null&&isFinite(Number(d.coins)))||d.stats))?d:null;}catch(e){return null}
 }
 function _readLS(key){try{return localStorage.getItem(key)}catch(e){return null}}
 /* Best score may live under different names in older saves / transfer codes,
@@ -1226,7 +1231,7 @@ function _mergeStates(a,b){
  if(!a)return b;if(!b)return a;
  const base=_richness(a)>=_richness(b)?a:b, other=base===a?b:a;
  const out=Object.assign({},other,base);
- out.coins=Math.max(a.coins||0,b.coins||0);
+ out.coins=Math.max(Number(a.coins)||0,Number(b.coins)||0);
  out.energy=Math.max(a.energy||0,b.energy||0);
  out.savedAt=Math.max(a.savedAt||0,b.savedAt||0);
  out.history=Object.assign({},other.history||{});
@@ -1274,6 +1279,9 @@ function _collectLSCandidates(){
    if(k&&/tiao|jump|wang-guo|vocab/i.test(k)&&!/probe/.test(k))add(k)}}catch(e){}
  return found;
 }
+function _storedCoinsMax(){let m=_idbCoinsMax||0;
+ for(const d of _collectLSCandidates()){const c=Number(d.coins);if(isFinite(c)&&c>m)m=c}
+ return m}
 let HAD_SAVE=false;
 (function loadState(){
  const cands=_collectLSCandidates();
@@ -1321,9 +1329,19 @@ function _idbPut(json,savedAt){
  }));
 }
 function save(){
+ const allowOverwrite=_allowCoinOverwrite;
+ if(allowOverwrite){_allowCoinOverwrite=false;_coinSpendSinceSave=0}
+ else{
+  /* coin floor: never write fewer coins than storage already holds,
+     minus only what the player explicitly spent this session. A stale
+     tab / fresh default / lower newer copy cannot deduct coins. */
+  const floor=_storedCoinsMax()-_coinSpendSinceSave;
+  if(isFinite(Number(S.coins))&&Number(S.coins)<floor)S.coins=floor;
+ }
  /* guard: if storage already holds real progress and current state is
-    fresh-like (e.g. an update failed to load it), restore instead of wiping */
- if(_isFreshLike(S)){
+    fresh-like (e.g. an update failed to load it), restore instead of wiping.
+    Explicit reset/import overwrites bypass this. */
+ if(!allowOverwrite&&_isFreshLike(S)){
    const existing=_collectLSCandidates().filter(d=>!_isFreshLike(d));
    if(existing.length){S=existing.reduce((acc,d)=>_mergeStates(acc,d),null);
      migrateState();if(typeof render==="function")try{render()}catch(e){}
@@ -1336,6 +1354,8 @@ function save(){
  let lsOk=true;
  try{localStorage.setItem(LS_BACKUP_KEY,json);localStorage.setItem(LS_KEY,json)}
  catch(e){lsOk=false}
+ _coinSpendSinceSave=0;_idbCoinsMax=Number(S.coins)||0;
+ if(!_isFreshLike(S))HAD_SAVE=true;
  if(!lsOk){SAVE_FAILED=true;updateSaveUI()}
  else if(SAVE_FAILED){SAVE_FAILED=false;updateSaveUI()}
  else updateSaveUI();
@@ -1345,7 +1365,10 @@ function save(){
  else put();
 }
 function _contentJSON(){try{return JSON.stringify(Object.assign({},S,{savedAt:0}))}catch(e){return""}}
-function flushSave(){if(_contentJSON()!==_lastSavedContent||SAVE_FAILED)save()}
+function flushSave(){/* never stamp fresh defaults over a save that
+   localStorage lost but IndexedDB may still hold */
+ if(!HAD_SAVE&&_isFreshLike(S))return;
+ if(_contentJSON()!==_lastSavedContent||SAVE_FAILED)save()}
 /* probe: private mode / blocked storage should warn immediately, not silently */
 (function probeStorage(){
  try{localStorage.setItem(LS_KEY+"-probe","1");localStorage.removeItem(LS_KEY+"-probe")}
@@ -1355,8 +1378,9 @@ function flushSave(){if(_contentJSON()!==_lastSavedContent||SAVE_FAILED)save()}
 _idbCheckPromise=_idbGet().then(rec=>{
  _idbCheckDone=true;
  const data=rec?_parseState(rec.json):null;
+ if(data&&isFinite(Number(data.coins)))_idbCoinsMax=Math.max(_idbCoinsMax,Number(data.coins));
  if(data&&!_isFreshLike(data)&&(_isFreshLike(S)||_richness(data)>_richness(S)
-     ||(data.savedAt||rec.savedAt||0)>BOOT_SAVED_AT)){
+     ||(data.savedAt||rec.savedAt||0)>BOOT_SAVED_AT||Number(data.coins)>Number(S.coins||0))){
    /* IndexedDB holds progress localStorage lost: merge, never replace */
    S=_mergeStates(S,data);migrateState();
    if(typeof checkDaily==="function")checkDaily();
@@ -1419,7 +1443,7 @@ function migrateState(){
     if(!x||((y.correct||0)+(y.stage||0)*10)>=((x.correct||0)+(x.stage||0)*10))rekeyed[nk]=y;
   }
   S.history=rekeyed;}
- if(typeof S.coins!=="number")S.coins=120;
+ {const c=S.coins==null?NaN:Number(S.coins);S.coins=isFinite(c)?Math.max(0,c):120}
  if(S.energy==null)S.energy=20;else S.energy=clampEnergy(S.energy);
  if(!S.mascotId)S.mascotId="bunny";
  if(!S.iconMascotId)S.iconMascotId=S.mascotId;
@@ -1957,7 +1981,7 @@ function buyTrack(id){
    toast("需要精熟 "+t.mastered+" 字才能買（目前 "+masteredCount()+" 字）");sfx("denied");return}
  confirmModal("購買音樂「"+t.name+"」？",t.price+" 金幣（目前 "+S.coins+"）。買下後可以在王國裡隨時切換播放。",()=>{
    if(S.coins<t.price){toast("金幣不足，去背單字賺金幣吧");sfx("denied");return}
-   S.coins-=t.price;S.audio.ownedTracks.push(id);S.audio.track=id;
+   spendCoins(t.price);S.audio.ownedTracks.push(id);S.audio.track=id;
    save();sfx("unlock");bgmStop();bgmSync();render();
    toast("買到「"+t.name+"」了，開始播放");
  });
@@ -2473,7 +2497,7 @@ function confirmBuyBank(cost){
  if(!name){toast("請填單字庫名稱");return}
  if(type==="indigenous"&&!sub){toast("族語庫請填語言／語群子標籤");return}
  if(S.coins<cost){toast("金幣不足");return}
- S.coins-=cost;
+ spendCoins(cost);
  const nb={id:uid(),name,type,sublabel:sub,builtin:null,capacity:200,cleared:false,words:[]};
  S.banks.push(nb);S.currentBankId=nb.id;save();sfx("unlock");closeSheet();render();
  toast(`新單字庫「${name}」開好了！`);
@@ -2482,7 +2506,7 @@ function buyCapacity(){
  const b=bank();if(!b.capacity)return;
  confirmModal("擴充容量 +200 字？",`花費 ${CAPACITY_PRICE} 金幣（目前 ${S.coins}），「${b.name}」容量 ${b.capacity} → ${b.capacity+200} 字。跳一跳的少量金幣買不起空間，要靠背單字賺。`,()=>{
    if(S.coins<CAPACITY_PRICE){toast("金幣不足，先去背單字賺金幣");sfx("denied");return}
-   S.coins-=CAPACITY_PRICE;b.capacity+=200;save();sfx("unlock");render();toast("容量擴充完成！");
+   spendCoins(CAPACITY_PRICE);b.capacity+=200;save();sfx("unlock");render();toast("容量擴充完成！");
  });
 }
 function editBank(){
@@ -2525,7 +2549,7 @@ function clearBank(all){
 function resetKingdom(){
  confirmModal("重置王國？","會刪除終身學習紀錄，並同時重置金幣、房子與單字庫，回到最初狀態。建議先匯出備份。",()=>{
    confirmModal("最後確認","真的要全部重來嗎？這個動作無法復原。",()=>{
-     S=freshState();save();closeSheet();go("home");toast("王國已重置");
+     S=freshState();_allowCoinOverwrite=true;save();closeSheet();go("home");toast("王國已重置");
    },"全部重來");
  },"我了解，繼續");
 }
@@ -2540,7 +2564,7 @@ function importBackup(file){
    let data;try{data=JSON.parse(t)}catch(e){toast("備份檔格式不對");return}
    if(!data||!Array.isArray(data.banks)){toast("這不是跳跳單字王國的備份");return}
    confirmModal("匯入備份？","會用備份內容取代目前的全部進度（單字、金幣、房子）。",()=>{
-     S=data;migrateState();save();applyIcon();mascotImage(S.mascotId);render();toast("備份匯入完成");
+     S=data;migrateState();_allowCoinOverwrite=true;save();applyIcon();mascotImage(S.mascotId);render();toast("備份匯入完成");
    });
  }).catch(()=>toast("備份讀取失敗"));
 }
@@ -4258,7 +4282,7 @@ function mascotPartner(id){
 }
 function mascotFeed(id){
  if(S.coins<10){toast("金幣不足，去背單字賺金幣吧");sfx("denied");return}
- S.coins-=10;save();sfx("coin");closeSheet();render();
+ spendCoins(10);save();sfx("coin");closeSheet();render();
  mascotReact(id,"好吃，謝謝你！💗");
 }
 function mascotPlay(id){
@@ -4278,7 +4302,7 @@ function buyDecor(kind,id){
  confirmModal("購買"+(kind==="wallpaper"?"壁紙":"地板")+"「"+item.name+"」？",
    item.price+" 金幣（目前 "+S.coins+"）。買下後可以套用到任何房間，先套用到"+spaceById(S.currentRoom).name+"。",()=>{
    if(S.coins<item.price){toast("金幣不足，去背單字賺金幣吧");sfx("denied");return}
-   S.coins-=item.price;sfx("buy");apply();
+   spendCoins(item.price);sfx("buy");apply();
  });
 }
 
@@ -4328,7 +4352,7 @@ function repairItem(uidv){
  const cost=Math.max(5,Math.round(it.price*.2));
  confirmModal(`維修${it.name}？`,`花費 ${cost} 金幣，磨損歸零、看起來像新的一樣。`,()=>{
    if(S.coins<cost){toast("金幣不足");sfx("denied");return}
-   S.coins-=cost;sfx("repair");i.wearBase=-(Math.max(0,daysBetween(i.boughtAt,todayStr()))*(it.consumable?16:4));
+   spendCoins(cost);sfx("repair");i.wearBase=-(Math.max(0,daysBetween(i.boughtAt,todayStr()))*(it.consumable?16:4));
    i.boughtAt=todayStr();i.wearBase=0;save();render();toast("修好了！");
  });
 }
@@ -4349,7 +4373,7 @@ function buyItem(id){
   `${price} 金幣（目前 ${S.coins}）。${it.consumable?`消耗品，約 ${it.consumable} 天後枯萎／用完。`:"家具會慢慢變舊，回收價會折舊。"}
    ${it.seasonal?`限定款，${SEASON_END} 後下架不能再買。`:""}買下後直接擺進${spaceById(S.currentRoom).name}，可拖曳移動。`,()=>{
    if(S.coins<price){toast("金幣不足，去背單字賺金幣吧");sfx("denied");return}
-   S.coins-=price;sfx("buy");
+   spendCoins(price);sfx("buy");
    const inst={uid:uid(),itemId:id,placed:true,room:S.currentRoom,x:30+Math.random()*40,y:72+Math.random()*14,
      boughtAt:todayStr(),wearBase:0};
    S.inventory.push(inst);selectedFurn=null;
@@ -5294,7 +5318,7 @@ function confirmMoveImport(){
  if(!_movePending)return;
  confirmModal("最後確認","真的要用搬家碼的存檔取代這台裝置目前的進度嗎？這個動作無法復原。",()=>{
    S=_movePending;_movePending=null;
-   migrateState();save();applyIcon();mascotImage(S.mascotId);
+   migrateState();_allowCoinOverwrite=true;save();applyIcon();mascotImage(S.mascotId);
    go("home");toast("搬家完成，歡迎回來，"+S.nickname+"！");
  },"確定搬家");
 }
