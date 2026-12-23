@@ -5135,8 +5135,22 @@ function renderBoard(){
        <div class="lbsub">和 ${esc(mascotById(S.mascotId).name)} 一起・已學新字 ${learnedCount()} 個</div></span>
        <span class="lbscore">${masteredCount()}<small style="font-size:15px"> 字</small></span>
      </div>
-     <p class="muted" style="text-align:center;margin:12px 4px 6px">本機排行只記錄這台裝置上的你。
-     精熟一個字要在不同天複習答對，慢慢累積才算數，刷同一天的不算喔。</p>
+     <p class="muted" style="text-align:center;margin:12px 4px 6px">本機排行只記錄這台裝置上的你。</p>
+     <div style="text-align:center;margin:10px 4px 6px">
+       <button class="pillbtn" style="display:inline-flex;width:auto;padding:8px 20px" onclick="document.getElementById('masteryRules').style.display='flex'">🎓 怎麼才算精熟？</button>
+     </div>
+     <div id="masteryRules" style="display:none;position:fixed;inset:0;background:rgba(60,30,50,.45);z-index:999;align-items:center;justify-content:center;padding:20px" onclick="if(event.target===this)this.style.display='none'">
+       <div style="background:#fff;border-radius:22px;padding:22px 24px;max-width:420px;width:100%;line-height:1.8;box-shadow:0 18px 40px rgba(0,0,0,.25);text-align:left">
+         <b style="font-size:18px">🎓 怎麼才算精熟？</b><br>
+         ① 第 1 天第一次答對 →「學習中」<br>
+         ② 隔天複習再答對 →「熟悉」<br>
+         ③ 再過 3 天複習又答對，而且至少用過 2 種不同題型答對 → 精熟畢業！<br>
+         <span class="muted">一個字最快 5 天精熟。同一天刷再多次都不算，要跨天複習才算數喔。</span>
+         <div style="text-align:center;margin-top:14px">
+           <button class="pillbtn" style="display:inline-flex;width:auto;padding:8px 28px" onclick="document.getElementById('masteryRules').style.display='none'">知道了</button>
+         </div>
+       </div>
+     </div>
    </div>`;
  }else{
    body=`<div class="lbcard">${rows.length?rows.slice(0,20).map((r,i)=>`
