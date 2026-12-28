@@ -2852,7 +2852,7 @@ function speakWord(term,type){
 function dealQuestions(b,count,exclude){
  /* system-dealt mix: weak + due + new first, respecting level/category filter.
     exclude = session dealt word keys; never deal them again until pool exhausted. */
- const notDealt=w=>!exclude||!exclude.has(w.key);
+ const notDealt=w=>!exclude||(!exclude.has(w.key)&&!exclude.has("mean:"+w.meaning));
  const filtered=filteredWords(b).filter(w=>w.meaning);
  let pool=filtered.filter(notDealt);
  if(filtered.length<1)pool=bankWords(b).filter(w=>w.meaning&&notDealt(w));
@@ -2863,8 +2863,8 @@ function dealQuestions(b,count,exclude){
  const rest=shuffle(pool.filter(w=>!weak.includes(w)&&!due.includes(w)&&!fresh.includes(w)));
  const picked=[],seen=new Set();
  const take=(arr,n)=>{for(const w of arr){if(picked.length>=count||n<=0)break;
-   if(seen.has(w.key)||seen.has("term:"+normTerm(w.term)))continue;
-   seen.add(w.key);seen.add("term:"+normTerm(w.term));picked.push(w);n--}};
+   if(seen.has(w.key)||seen.has("term:"+normTerm(w.term))||seen.has("mean:"+w.meaning))continue;
+   seen.add(w.key);seen.add("term:"+normTerm(w.term));seen.add("mean:"+w.meaning);picked.push(w);n--}};
  take(weak,Math.min(2,count));take(due,3);take(fresh,5);
  take(weak.concat(due,fresh,rest),count);
  return shuffle(picked).slice(0,count);
@@ -3382,21 +3382,21 @@ function appendJumpQuestions(count){
  const b=bank();
  if(!J.dealt)J.dealt=new Set();
  let more=dealQuestions(b,count,J.dealt);
- more.forEach(w=>J.dealt.add(w.key));
+ more.forEach(w=>{J.dealt.add(w.key);J.dealt.add("mean:"+w.meaning)});
  if(more.length<count){
    /* eligible pool exhausted: start a new cycle, but keep the last 5 dealt
       and every upcoming queued word excluded so nothing repeats back-to-back */
-   const keep=new Set(J.queue.slice(Math.max(0,J.qIndex-5)).map(q=>q.word.key));
-   more.forEach(w=>keep.add(w.key));
+   const keep=new Set(J.queue.slice(Math.max(0,J.qIndex-5)).flatMap(q=>[q.word.key,"mean:"+q.word.meaning]));
+   more.forEach(w=>{keep.add(w.key);keep.add("mean:"+w.meaning)});
    J.dealt=keep;
    const extra=dealQuestions(b,count-more.length,J.dealt);
-   extra.forEach(w=>J.dealt.add(w.key));
+   extra.forEach(w=>{J.dealt.add(w.key);J.dealt.add("mean:"+w.meaning)});
    more=more.concat(extra);
    if(more.length<count){
      /* tiny pool: repeat only after every eligible word was dealt,
         still avoiding the most recent few when possible */
-     const recent=new Set(J.queue.slice(Math.max(0,J.qIndex-2),J.qIndex+1).map(q=>q.word.key));
-     more.forEach(w=>recent.add(w.key));
+     const recent=new Set(J.queue.slice(Math.max(0,J.qIndex-2),J.qIndex+1).flatMap(q=>[q.word.key,"mean:"+q.word.meaning]));
+     more.forEach(w=>{recent.add(w.key);recent.add("mean:"+w.meaning)});
      let forced=dealQuestions(b,count-more.length,recent);
      if(!forced.length)forced=dealQuestions(b,count-more.length,null);
      more=more.concat(forced);
