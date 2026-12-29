@@ -948,6 +948,44 @@ img.herochar{height:auto}
 @media(prefers-reduced-motion:reduce){
  .lineup img.mascotimg,.lineup button.sel img.mascotimg,.housemascot img.mascotimg,.mascotpanel .mpava img.mascotimg,.peekmascot img.mascotimg,.iso-door .door-mascot{animation:none!important}
 }
+
+/* ===== Yu 2026-12-29: house as full as private-bank screenshot =====
+   Room edge-to-edge under one compact toolbar row; bottom nav becomes a
+   small floating pill over the floor; buy button floats bottom-right. */
+.house-screen{padding-bottom:0}
+.house-toolbar{height:50px;padding:5px 8px}
+.ht-name,.ht-rooms button,.ht-coins,.ht-tool{min-height:38px}
+.house-stage{padding:0}
+.house-stage .room{border-radius:0}
+.iso-stage{width:min(112%,60cqh)}
+.iso-stage.land{width:min(98%,150cqh)}
+.iso-stage.wide{width:min(100%,178.4cqh)}
+body[data-view="house"] nav.bottom{left:50%;right:auto;transform:translateX(-50%);
+ bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+ width:auto;max-width:calc(100dvw - 12px);border:2px solid var(--line);border-radius:999px;
+ padding:3px 5px;box-shadow:0 8px 22px rgba(91,67,86,.22)}
+body[data-view="house"] nav.bottom .in{display:flex;max-width:none;gap:2px}
+body[data-view="house"] nav.bottom button{min-height:38px;padding:3px 9px;border-radius:999px}
+.buy-furn-btn{bottom:calc(62px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.furn-bar{bottom:calc(60px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.house-screen.has-furn-bar .buy-furn-btn{bottom:calc(122px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.room .housemascot,.house-stage .housemascot,.house-stage .room.subroom .housemascot{width:16%;max-width:76px}
+.room.subroom .housemascot{width:17.5%;max-width:84px}
+@media(min-width:900px){
+ .house-stage{padding:0}
+ .buy-furn-btn{right:18px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ .house-screen.has-furn-bar .buy-furn-btn{bottom:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ .room .housemascot,.house-stage .housemascot{width:7.6%;max-width:152px}
+ .house-stage .room.subroom .housemascot{width:8.6%;max-width:170px}
+ .room .furn{font-size:clamp(52px,7cqw,124px)}
+}
+
+@media(max-width:899px){
+ .iso-stage{top:51.5%}
+ body[data-view="house"] nav.bottom button{padding:3px 6px;font-size:12px}
+ body[data-view="house"] nav.bottom button .ni{font-size:14px;margin-right:2px}
+ .buy-furn-btn{min-height:48px;padding:7px 15px;font-size:16px;right:10px}
+}
 </style>
 </head>
 <body>
@@ -2171,9 +2209,10 @@ function garlandSVG(){
    wall so the dollhouse fills >=80% of viewport height; landscape gets a
    wider diamond. Stored x,y map to iso axes a/b; no depth scaling. */
 const GEO_CLASSIC={W:1000,H:900,CX:500,HW:470,HH:250,WALL:360,TOP:20,DOOR:250,name:"classic"};
-const GEO_PORTRAIT={W:820,H:1264,CX:410,HW:380,HH:285,WALL:640,TOP:20,DOOR:300,name:"port"};
+const GEO_PORTRAIT={W:820,H:1344,CX:410,HW:380,HH:285,WALL:720,TOP:20,DOOR:320,name:"port"};
 const GEO_LAND={W:1500,H:1058,CX:750,HW:720,HH:250,WALL:500,TOP:24,DOOR:310,name:"land"};
-function pickGeo(){return window.innerWidth/window.innerHeight<0.9?GEO_PORTRAIT:GEO_LAND}
+const GEO_WIDE={W:1900,H:1065,CX:950,HW:920,HH:235,WALL:540,TOP:14,DOOR:380,name:"wide"};
+function pickGeo(){const r=window.innerWidth/window.innerHeight;return r<0.9?GEO_PORTRAIT:(r<1.55?GEO_LAND:GEO_WIDE)}
 let GEO=pickGeo();
 let _geoResizeT=0;
 window.addEventListener("resize",()=>{clearTimeout(_geoResizeT);_geoResizeT=setTimeout(()=>{
@@ -2279,7 +2318,7 @@ function isoSceneSVG(spaceId,opts){
  if(opts.doors&&spaceId==="living"){
   const list=SPACES.filter(x=>x.id!=="living");
   doors=list.slice(0,4).map((x,i)=>isoDoor(x,"L",.085+i*.228,.20)).join("")
-       +list.slice(4).map((x,i)=>isoDoor(x,"R",.055+i*.305,.27)).join("");
+       +list.slice(4).map((x,i)=>isoDoor(x,"R",.07+i*.315,GEO.name==="wide"?.235:.27)).join("");
   decor=`${isoBunting("L")}${isoBunting("R")}${tallRows}`;
  }else{
   if(opts.doors)doors=isoDoor({id:"living",name:"大客廳",short:"回大客廳",icon:"🛋️",door:"#FFB3C8"},"L",.15,.24);
@@ -2292,11 +2331,12 @@ function isoSceneSVG(spaceId,opts){
     <polygon points="${wallQuad("R",.06,.15,DA-40,DB-10)}" fill="#FFD9E7" stroke="#FFB3C8" stroke-width="4" stroke-linejoin="round"/>
     <text x="${wp("L",.78,DB)[0]}" y="${wp("L",.78,DB)[1]}" font-size="38" text-anchor="middle">🫧</text>`;
   }else if(sp.owner){
+   const dw=GEO.name==="wide"?.68:1;
    decor=`${isoBunting("L")}${isoBunting("R")}
-    ${isoWindow("R",.28,.30,DA-14,DB+22)}
-    ${isoFrame("L",.46,.19,DA,DB,sp.deco||"🎀",52)}
-    ${isoShelf("L",.68,.28,DA+30,(sp.deco||"")+"📚🪴")}
-    ${isoFrame("R",.66,.15,DA,DB,"🕐",40)}`;
+    ${isoWindow("R",.28+.15*(1-dw),.30*dw,DA-14,DB+22)}
+    ${isoFrame("L",.46,.19*dw,DA,DB,sp.deco||"🎀",52)}
+    ${isoShelf("L",.68,.28*dw,DA+30,(sp.deco||"")+"📚🪴")}
+    ${isoFrame("R",.66,.15*dw,DA,DB,"🕐",40)}`;
   }
  }
  const wains=Math.min(92,U(.35));
