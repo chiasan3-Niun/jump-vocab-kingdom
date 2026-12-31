@@ -143,6 +143,7 @@ nav.bottom button.on{background:#ffeef5;color:var(--pink-d)}
 .optbtn.right{background:#e2f8ec;border-color:var(--mint-d)}
 .optbtn.wrong{background:#ffe3ec;border-color:var(--red)}
 .optbtn:disabled{opacity:.85}
+.keycap{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:38px;margin-right:8px;border-radius:10px;background:#7a4a00;color:#fff;font-size:24px;font-weight:900;vertical-align:middle;box-shadow:0 3px 0 rgba(0,0,0,.25)}
 .qterm{font-size:clamp(42px,11vw,60px);font-weight:900;text-align:center;margin:14px 0 4px;word-break:break-word}
 .qsub{text-align:center;color:var(--ink2);font-weight:700;font-size:20px}
 .feedback{border-radius:18px;padding:13px 15px;font-weight:800;line-height:1.6;margin:12px 0}
@@ -2977,7 +2978,7 @@ function renderQuestion(){
  const si=$("#spell-input");if(si)si.addEventListener("keydown",e=>{if(e.key==="Enter")answerSpelling()});
 }
 function optionsHTML(opts,correct){
- return opts.map(o=>`<button class="optbtn" data-val="${esc(o)}" onclick="answerChoice(this)">${esc(o)}</button>`).join("");
+ return opts.map((o,i)=>`<button class="optbtn" data-val="${esc(o)}" onclick="answerChoice(this)"><span class="keycap">${i+1}</span>${esc(o)}</button>`).join("");
 }
 function correctAnswerText(cur){
  return cur.type==="mean2term"||cur.type==="spelling"?cur.word.term:cur.word.meaning;
@@ -3381,6 +3382,10 @@ function _spaceBlocked(e){
  return false;
 }
 document.addEventListener("keydown",e=>{
+ if(/^[1-4]$/.test(e.key)&&!e.metaKey&&!e.ctrlKey&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
+   const btns=[...document.querySelectorAll("#jump-question .optbtn:not(:disabled), .optbtn:not(:disabled)")].filter(b=>b.offsetParent!==null);
+   const b=btns[+e.key-1]; if(b){b.click();return}
+ }
  if(e.code!=="Space"&&e.key!==" ")return;
  if(_spaceBlocked(e))return;
  e.preventDefault(); /* no page scroll / button activation */
@@ -3559,8 +3564,8 @@ function renderJumpQuestion(){
      <button class="btn primary" style="width:100%;margin-top:10px;min-height:54px;font-size:18px"
        onclick="jumpAnswerSpelling()">送出，集能量！</button></div>`;
  }else{
-   body=`<div class="jump-answers">${J.currentQ.options.map(o=>
-     `<button class="optbtn" data-val="${esc(o)}" onclick="jumpAnswerChoice(this)">${esc(o)}</button>`).join("")}</div>`;
+   body=`<div class="jump-answers">${J.currentQ.options.map((o,i)=>
+     `<button class="optbtn" data-val="${esc(o)}" onclick="jumpAnswerChoice(this)"><span class="keycap">${i+1}</span>${esc(o)}</button>`).join("")}</div>`;
  }
  box.innerHTML=`${energySheetHeadHTML()}<div class="jump-question">
    ${J.lastFeedback?`<div class="jump-feedback ok">${J.lastFeedback}</div>`
@@ -3875,7 +3880,7 @@ function platformPalette(p){
  if(p.kind==="partner")return{top:"#fff0f6",left:"#ffb3c8",right:"#ff8fab"};
  return PLATFORM_KINDS.find(k=>k.kind===p.kind)||PLATFORM_KINDS[0];
 }
-function drawPlatform(ctx,p,now,isCurrent,isNext){
+function drawPlatform(ctx,p,now,isCurrent,isNext,rel){
  const s=worldToScreen(p.x,p.y),pal=platformPalette(p);
  ctx.save();
  ctx.fillStyle="rgba(35,72,63,.18)";
@@ -3975,6 +3980,11 @@ function drawPlatform(ctx,p,now,isCurrent,isNext){
    ctx.fillStyle="#7a4a00";ctx.font="900 17px sans-serif";ctx.textAlign="center";
    ctx.fillText("+3",s.x+p.rx*.62,s.y-p.ry*.72+6);ctx.textAlign="left";
  }
+ if(rel>=1&&rel<=4){
+   ctx.font="900 52px 'Zen Maru Gothic',sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+   ctx.lineWidth=9;ctx.strokeStyle="rgba(90,50,20,.9)";ctx.strokeText(String(rel),s.x,s.y+p.h*.42);
+   ctx.fillStyle="#fff";ctx.fillText(String(rel),s.x,s.y+p.h*.42);ctx.textAlign="left";ctx.textBaseline="alphabetic";
+ }
  if(isNext){
    const pulse=1+Math.sin(now/260)*.05;
    ctx.strokeStyle="rgba(255,255,255,.92)";ctx.lineWidth=4;
@@ -4027,7 +4037,7 @@ function drawJumpScene(now){
  ordered.forEach(({p,i})=>{
    ctx.save();
    ctx.globalAlpha=i<J.currentIndex?0.45:1; /* old platforms fade out */
-   drawPlatform(ctx,p,now,i===J.currentIndex,i===J.currentIndex+1);
+   drawPlatform(ctx,p,now,i===J.currentIndex,i===J.currentIndex+1,i-J.currentIndex);
    ctx.restore();
  });
  /* direction hint arrow toward next platform (incl. forward) */
