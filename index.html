@@ -143,8 +143,8 @@ nav.bottom button.on{background:#ffeef5;color:var(--pink-d)}
 .optbtn.right{background:#e2f8ec;border-color:var(--mint-d)}
 .optbtn.wrong{background:#ffe3ec;border-color:var(--red)}
 .optbtn:disabled{opacity:.85}
-.qterm{font-size:clamp(30px,8vw,42px);font-weight:900;text-align:center;margin:14px 0 4px;word-break:break-word}
-.qsub{text-align:center;color:var(--ink2);font-weight:700}
+.qterm{font-size:clamp(42px,11vw,60px);font-weight:900;text-align:center;margin:14px 0 4px;word-break:break-word}
+.qsub{text-align:center;color:var(--ink2);font-weight:700;font-size:20px}
 .feedback{border-radius:18px;padding:13px 15px;font-weight:800;line-height:1.6;margin:12px 0}
 .feedback.ok{background:#e2f8ec;color:#14532d}.feedback.no{background:#ffeef5;color:#8f0f3e}
 #toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%) translateY(20px);z-index:90;background:var(--ink);
@@ -209,7 +209,7 @@ code.sharecode{display:block;word-break:break-all;background:#fff;border:2px das
 .jump-question .qterm{margin-top:8px}
 .jump-answers{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
 .jump-answers .optbtn{margin:0;border-radius:999px;text-align:center;padding:13px 10px;min-height:56px;
- font-size:17px;overflow-wrap:anywhere}
+ font-size:21px;overflow-wrap:anywhere}
 .jump-feedback{border-radius:18px;padding:11px 13px;font-weight:900;line-height:1.55;margin:0 0 12px}
 .jump-feedback.ok{background:#e2f8ec;color:#14532d}.jump-feedback.no{background:#ffeef5;color:#8f0f3e}
 .jump-tutorial{text-align:center;font-weight:900;color:#2a7a72;line-height:1.65;margin:10px 4px 0}
@@ -297,14 +297,14 @@ body[data-view="jump"] #view{height:100dvh}
 .back-to-jump.hot{background:linear-gradient(180deg,#ff9eb8,#ff7ba9);color:#fff;
  box-shadow:0 5px 0 rgba(232,93,138,.45)}
 /* simplified energy sheet: energy bar + question only; explanations in info sub-window */
-.jump-question-sheet{max-height:60dvh;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.jump-question-sheet{max-height:74dvh;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))}
 .jump-question-sheet .grab{margin-bottom:6px}
 .energy-head{display:flex;align-items:center;gap:10px}
 .energy-head .energy-session{flex:1;margin:0}
 .energy-info-btn{flex:none;min-height:40px;padding:6px 14px;border-radius:999px;font-weight:900;
  font-size:15px;color:#7a4a00;background:#fff3d6;border:2px solid #ffd166;box-shadow:0 3px 0 rgba(217,119,6,.35)}
 .jump-question-sheet .jump-question{padding:2px 2px 0}
-.jump-question-sheet .qterm{font-size:clamp(36px,10vw,48px);margin:6px 0 2px}
+.jump-question-sheet .qterm{font-size:clamp(48px,13vw,64px);margin:6px 0 2px}
 .jump-question-sheet .qsub{margin-top:6px}
 .jump-question-sheet .jump-answers{margin-top:10px}
 .jump-question-sheet .jump-feedback{padding:7px 14px;margin:0 auto 8px;width:fit-content;max-width:100%;
@@ -504,7 +504,7 @@ body[data-view="jump"] #view{height:100dvh;display:block}
    max-height:calc(100dvh - 52px);border-radius:28px;border:3px solid #ffd166;
    transform:translateX(calc(100% + 40px))}
  .jump-question-sheet.open{transform:translateX(0)}
- .jump-question-sheet .jump-answers .optbtn{min-height:62px;font-size:19px}
+ .jump-question-sheet .jump-answers .optbtn{min-height:68px;font-size:23px}
 }
 @media(max-width:899px){.house-layout{display:block}}
 .room .furn{font-size:54px}
@@ -2949,7 +2949,7 @@ function renderQuestion(){
      ${(b.type==="en"||b.type==="ja")?`<div style="text-align:center;margin-top:6px"><button class="btn" onclick="speakWord('${esc(w.term).replace(/'/g,"\\'")}','${b.type}')">🔊 聽發音</button></div>`:""}`;
    body=optionsHTML(shuffle([w.meaning].concat(distractors(b,w,"meaning"))),w.meaning);
  }else if(cur.type==="mean2term"){
-   prompt=`<div class="qsub">${isChemBank(b)?"哪一個是"+esc(w.meaning)+"？":"「"+esc(w.meaning)+"」的"+termLabel+"是？"}</div><div class="qterm" style="font-size:30px">${esc(w.meaning)}</div>`;
+   prompt=`<div class="qsub">${isChemBank(b)?"哪一個是"+esc(w.meaning)+"？":"「"+esc(w.meaning)+"」的"+termLabel+"是？"}</div><div class="qterm" style="font-size:44px">${esc(w.meaning)}</div>`;
    body=optionsHTML(shuffle([w.term].concat(distractors(b,w,"term"))),w.term);
  }else if(cur.type==="listening"){
    prompt=`<div class="qsub">聽發音，選出正確意思</div>
@@ -2958,7 +2958,7 @@ function renderQuestion(){
    body=optionsHTML(shuffle([w.meaning].concat(distractors(b,w,"meaning"))),w.meaning);
    setTimeout(()=>speakWord(w.term,b.type),350);
  }else{ /* spelling */
-   prompt=`<div class="qsub">「${esc(w.meaning)}」的${termLabel}怎麼拼？</div><div class="qterm" style="font-size:30px">${esc(w.meaning)}</div>`;
+   prompt=`<div class="qsub">「${esc(w.meaning)}」的${termLabel}怎麼拼？</div><div class="qterm" style="font-size:44px">${esc(w.meaning)}</div>`;
    body=`<input type="text" id="spell-input" placeholder="輸入拼法（’ 可打 '）" autocomplete="off" autocapitalize="off">
      <button class="btn primary" style="width:100%;margin-top:10px" onclick="answerSpelling()">送出答案</button>`;
  }
@@ -3543,7 +3543,7 @@ function renderJumpQuestion(){
        <button class="btn" onclick="speakWord('${esc(w.term).replace(/'/g,"\\'")}','${b.type}')">🔊 聽發音</button></div>`:""}`;
  }else if(cur.type==="mean2term"){
    prompt=`<div class="qsub">${isChemBank(b)?"哪一個是"+esc(w.meaning)+"？":"「"+esc(w.meaning)+"」的"+termLabel+"是？"}</div>
-     <div class="qterm" style="font-size:32px">${esc(w.meaning)}</div>`;
+     <div class="qterm" style="font-size:44px">${esc(w.meaning)}</div>`;
  }else if(cur.type==="listening"){
    prompt=`<div class="qsub">聽發音，選出正確意思</div>
      <div style="text-align:center;margin:14px 0"><button class="btn primary"
@@ -3551,7 +3551,7 @@ function renderJumpQuestion(){
        onclick="speakWord('${esc(w.term).replace(/'/g,"\\'")}','${b.type}')">🔊 播放發音</button></div>`;
  }else{
    prompt=`<div class="qsub">「${esc(w.meaning)}」的${termLabel}怎麼拼？</div>
-     <div class="qterm" style="font-size:32px">${esc(w.meaning)}</div>`;
+     <div class="qterm" style="font-size:44px">${esc(w.meaning)}</div>`;
  }
  if(cur.type==="spelling"){
    body=`<div style="margin-top:12px"><input type="text" id="jump-spell"
