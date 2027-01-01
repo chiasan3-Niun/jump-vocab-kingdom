@@ -2470,7 +2470,7 @@ function renderHome(){
      ${isIvyBank(b)?`<p class="src">資料來源：常春藤 Level 4，照書上 Unit 01–24 分課（索引頁碼對目錄），主單字 1,026＋補充字 80；🔊 可聽英文發音。</p>`:""}
     ${isChemBank(b)?`<p class="src">資料來源：常見原子價及根價表（learn.hshs.tyc.edu.tw），交叉核對國中常見化學離子價數表。</p>`:""}
   </div>
-  <p class="muted" style="text-align:center">進度自動存在這台手機的這個瀏覽器裡。固定用 Safari 開、加入主畫面，紀錄最穩；換瀏覽器紀錄不互通，重要進度記得用「存檔搬家」備份。</p>`;
+  <p class="muted" style="text-align:center">進度存在這個瀏覽器；換手機前記得用「存檔搬家」備份。</p>`;
 }
 function selectBank(id){if(!bankById(id))return;S.currentBankId=id;S.ui.wordLimit=50;save();render()}
 function selectBankStudy(id){
@@ -2559,9 +2559,9 @@ function renderWords(){
     ${(isBununBuiltin(b)||isHanlinBank(b)||isIvyBank(b)||isChemBank(b))?`<span class="badge gold">完整詞表 ${all.length} / 不受容量限制</span>`
      :`<span class="badge sky">${all.length} / ${b.capacity} 字</span>`}</div>
    ${isBununBuiltin(b)?`<p class="src">資料來源：財團法人原住民族語言研究發展基金會《${bununMeta(b).source}》。拼寫照原詞表（- 改為 '），族語不使用合成發音。</p>`:""}
-   ${isHanlinBank(b)?`<p class="src">資料來源：翰林版國中英文國一～國三全冊各課單字表（題練 test-learn.com 整理，2026-12-24）。先選冊別、再選第幾課，出題與清單都依冊別＋課別篩選；跨課重複字合併為一筆、標記所有出現的課別；每一列都有 🔊 英文發音（裝置語音）。</p>`:""}
-   ${isIvyBank(b)?`<p class="src">資料來源：常春藤 Level 4（高中核心單字），照書上目錄 Unit 起始頁＋索引頁碼分課（2026-12-25 Yu 提供書頁照片轉錄）；主單字 1,026 字（大考中心 Level 4 字表交叉核對）＋索引衍生／相似補充字 80 字（詞性中文為一般字典釋義）。先選 Unit、再選含不含補充字，出題與清單都依篩選；每一列都有 🔊 英文發音（裝置語音）。</p>`:""}
-    ${isChemBank(b)?`<p class="src">資料來源：常見原子價及根價表（learn.hshs.tyc.edu.tw），交叉核對國中常見化學離子價數表（2026-12-24）。同名同符號不同價（鈷、錫、硫、碳、矽）合併一筆、答案列出全部價數；亞汞、過氧依原表以每原子價數作答並註明離子總電荷。</p>`:""}
+   ${isHanlinBank(b)?`<p class="src">資料來源：翰林版國中英文單字表（題練 test-learn.com 整理）；🔊 可聽英文發音。</p>`:""}
+   ${isIvyBank(b)?`<p class="src">資料來源：常春藤 Level 4，主單字 1,026＋補充字 80；🔊 可聽英文發音。</p>`:""}
+    ${isChemBank(b)?`<p class="src">資料來源：常見原子價及根價表（learn.hshs.tyc.edu.tw）。</p>`:""}
    ${all.some(w=>w.sample)?`<p><span class="badge">示範單字，可刪除</span></p>`:""}
    <div class="statgrid" style="margin-top:10px">
      <div class="st"><div class="n">${counts.new||0}</div><div class="l">新字</div></div>
@@ -5116,8 +5116,7 @@ let _sharedBrowse=[];
 async function browseSharedBanks(){
  if(!supabaseConfigured()){
    openSheet(`<h2>大家分享的單字庫</h2>
-    <p class="muted" style="font-size:16px">線上分享庫設定中：免費雲端資料庫開好後，
-    這裡就能逛大家自願分享的單字庫並下載。現在先用分享碼／連結互相傳，一樣可以匯入。</p>
+    <p class="muted" style="font-size:16px">用分享碼／連結互相傳，就可以匯入。</p>
     <div class="row"><button class="btn primary" onclick="openBankImport()">輸入分享碼</button>
     <button class="btn" onclick="closeSheet()">關閉</button></div>`);
    return;
@@ -5303,9 +5302,7 @@ function renderBoard(){
      body=`<div class="lbcard" style="text-align:center;padding:26px 18px">
        <div style="width:110px;margin:0 auto">${mascotSVG(S.mascotId)}</div>
        <h2 style="margin:10px 0 6px">全服排行設定中</h2>
-       <p class="muted" style="font-size:16px">全服排行榜的程式已經準備好，
-       等免費雲端資料庫開好、鑰匙填進來就會開放。我們不放假的玩家和分數，
-       先用「本機排行」記錄自己的紀錄。</p>
+       <p class="muted" style="font-size:16px">先用「本機排行」看自己的紀錄。</p>
        <p style="font-size:18px"><b>${esc(cleanNickname(S.nickname))}</b>・最佳 <b style="color:#ff7ba9">${S.stats.bestJump} 分</b>
        ・精熟 <b style="color:#ff7ba9">${masteredCount()} 字</b></p>
      </div>`;
